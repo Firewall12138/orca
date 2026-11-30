@@ -207,7 +207,11 @@ export function isValidAgentSessionQuestionAnswers(
     if (answerCount === 0) {
       return question.skippable === true
     }
-    return question.multiSelect || answerCount === 1
+    return (
+      question.multiSelect ||
+      answerCount === 1 ||
+      (question.freeTextInput?.allowWithOptions === true && answer.optionIds.length === 1)
+    )
   })
   return (
     shaped &&

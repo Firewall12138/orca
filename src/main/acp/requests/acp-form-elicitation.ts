@@ -99,10 +99,13 @@ function choiceList(property: Property): z.infer<typeof choiceSchema>[] | undefi
 }
 
 /** Keeps form field identity while presenting choices and text on the existing question card.
- *  With `writeIns`, a choice field also takes typed text as its value (added to an array's). */
+ *  `writeIns` uses text as the choice value; `noteFields` keeps it in a separate form field. */
 export function acpFormElicitationPresentation(
   params: unknown,
-  { writeIns = false }: { writeIns?: boolean } = {}
+  {
+    writeIns = false,
+    noteFields
+  }: { writeIns?: boolean; noteFields?: ReadonlyMap<string, string> } = {}
 ): AcpRequestPresentation {
   const parsed = formSchema.safeParse(params)
   if (!parsed.success) {
@@ -124,6 +127,16 @@ export function acpFormElicitationPresentation(
   const otherKeys = new Map<string, string>()
   const otherChoiceKeys = new Set<string>()
   for (const [key, property] of Object.entries(properties)) {
+    const noteKey = noteFields?.get(key)
+    if (
+      noteKey &&
+      isTextCompanion(noteKey) &&
+      (property.type === 'string' || property.type === 'array') &&
+      (property.enum || property.oneOf || property.type === 'array')
+    ) {
+      otherKeys.set(key, noteKey)
+      continue
+    }
     // Pairs even a required field: its text box stands in for the listed "other" choice.
     if (
       choiceList(property)?.some((choice) => choice.const === OTHER_CHOICE) &&
@@ -154,7 +167,8 @@ export function acpFormElicitationPresentation(
     const property = properties[key]!
     const otherKey = otherKeys.get(key)
     const choices = fieldChoices(property, otherKey !== undefined, otherChoiceKeys.has(key))
-    const writeIn = writeIns && property.type !== 'boolean'
+    const note = otherKey !== undefined && noteFields?.get(key) === otherKey
+    const writeIn = writeIns && !note && property.type !== 'boolean'
     const id = `q${index + 1}`
     const ownText = [property.title, property.description].filter(Boolean)
     // The form message is shared context, so it opens only the first card (or stands in for a bare field).
@@ -172,17 +186,27 @@ export function acpFormElicitationPresentation(
       ...(!choices || otherKey || writeIn ? { freeTextQuestionId: id } : {}),
       // The form's schema lets an optional field be left out; a required one must be answered.
       ...(required.has(key) ? {} : { skippable: true as const }),
-      ...(!choices
+      ...(note
         ? {
             freeTextInput: {
-              ...(required.has(key) && (property.minLength ?? 0) >= 1 ? {} : { allowEmpty: true }),
-              ...(typeof property.default === 'string'
-                ? { multiline: true, initialValue: property.default }
-                : {}),
-              ...(property.description ? { placeholder: property.description } : {})
+              allowWithOptions: true as const,
+              multiline: true,
+              placeholder: properties[otherKey!]!.description ?? properties[otherKey!]!.title
             }
           }
-        : {})
+        : !choices
+          ? {
+              freeTextInput: {
+                ...(required.has(key) && (property.minLength ?? 0) >= 1
+                  ? {}
+                  : { allowEmpty: true }),
+                ...(typeof property.default === 'string'
+                  ? { multiline: true, initialValue: property.default }
+                  : {}),
+                ...(property.description ? { placeholder: property.description } : {})
+              }
+            }
+          : {})
     }
     return { key, otherKey, choices, writeIn, question }
   })

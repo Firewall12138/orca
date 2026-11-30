@@ -122,6 +122,7 @@ function boundPromptQuestion(question: AgentJournalQuestion): AgentJournalQuesti
 function boundFreeTextInput(input: AgentJournalFreeTextInput): AgentJournalFreeTextInput {
   return {
     ...(input.allowEmpty === undefined ? {} : { allowEmpty: input.allowEmpty }),
+    ...(input.allowWithOptions ? { allowWithOptions: true as const } : {}),
     ...(input.multiline === undefined ? {} : { multiline: input.multiline }),
     ...(input.initialValue === undefined
       ? {}

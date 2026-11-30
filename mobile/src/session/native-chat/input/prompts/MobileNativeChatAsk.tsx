@@ -170,7 +170,7 @@ export function MobileNativeChatAsk({
     )
     setPicks(qi, next)
     autoAdvance.cancel()
-    if (!multi && optIndex !== OTHER && !keep) {
+    if (!multi && optIndex !== OTHER && !keep && !freeTextInputs?.[qi]?.allowWithOptions) {
       autoAdvance.schedule(() => void advance(next))
     }
   }
@@ -178,7 +178,8 @@ export function MobileNativeChatAsk({
   // Pass the new selection explicitly because setState has not committed it yet.
   const selectionFor = (qi: number, sel = selections): AskAnswerSelection => {
     const picked = (sel[qi] ?? []).filter((i) => i !== OTHER)
-    const typed = typesOnly(qi) || (sel[qi] ?? []).includes(OTHER)
+    const typed =
+      freeTextInputs?.[qi]?.allowWithOptions || typesOnly(qi) || (sel[qi] ?? []).includes(OTHER)
     const other = typed ? askTypedText(otherText[qi] ?? '', freeTextInputs?.[qi]) : ''
     return other || acceptsEmpty(qi) ? { indices: picked, other } : { indices: picked }
   }
@@ -351,7 +352,7 @@ export function MobileNativeChatAsk({
             onPress={() => toggle(index, optIndex, q.multiSelect)}
           />
         ))}
-        {otherAllowed && !typesOnly(index) ? (
+        {otherAllowed && !typesOnly(index) && !freeTextInput?.allowWithOptions ? (
           <MobileNativeChatAskOptionRow
             label={t('chat.ask.other', 'Other…')}
             selected={otherSelected}
@@ -360,13 +361,16 @@ export function MobileNativeChatAsk({
             onPress={() => toggle(index, OTHER, q.multiSelect)}
           />
         ) : null}
-        {otherSelected || typesOnly(index) ? (
+        {otherAllowed && (freeTextInput?.allowWithOptions || otherSelected || typesOnly(index)) ? (
           <MessageBox
             inputRef={inputRef}
             onFocus={revealReply}
             style={styles.other}
             value={otherText[index] ?? ''}
-            onChangeText={(v) => setOther(index, v)}
+            onChangeText={(v) => {
+              autoAdvance.cancel()
+              setOther(index, v)
+            }}
             placeholder={
               freeTextInput?.placeholder ?? t('chat.ask.answerPlaceholder', 'Type your answer')
             }
@@ -374,7 +378,7 @@ export function MobileNativeChatAsk({
             multiline={freeTextInput ? freeTextInput.multiline === true : true}
             lines={answerLines}
             onSubmitEditing={confirm}
-            autoFocus
+            autoFocus={otherSelected || typesOnly(index)}
           />
         ) : null}
       </ScrollView>

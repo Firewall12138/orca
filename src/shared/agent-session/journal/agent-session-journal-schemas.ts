@@ -106,6 +106,7 @@ const PromptOption = z.object({
 
 const FreeTextInput = z.object({
   allowEmpty: z.boolean().optional(),
+  allowWithOptions: z.literal(true).optional(),
   multiline: z.boolean().optional(),
   initialValue: z.string().optional(),
   placeholder: z.string().optional()

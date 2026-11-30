@@ -91,11 +91,16 @@ export function NativeChatQuestionCard({
   const typedText = (qi: number, oth = otherText): string =>
     askTypedText(oth[qi] ?? '', freeTextInputs?.[qi])
 
-  // Picking an option deselects typed text without erasing it from the field.
+  // A typed alternative is selected explicitly; a note stays with any pick.
   const typedAnswerChosen = (qi: number, sel = selections, oth = otherText): boolean =>
-    acceptsEmpty(qi) || ((sel[qi] ?? []).includes(TYPED_ANSWER) && typedText(qi, oth).length > 0)
+    acceptsEmpty(qi) ||
+    ((freeTextInputs?.[qi]?.allowWithOptions || (sel[qi] ?? []).includes(TYPED_ANSWER)) &&
+      typedText(qi, oth).length > 0)
 
   const chooseTypedAnswer = (qi: number): void => {
+    if (freeTextInputs?.[qi]?.allowWithOptions) {
+      return
+    }
     setSelections((prev) => {
       const cur = prev[qi] ?? []
       if (cur.includes(TYPED_ANSWER)) {
@@ -210,7 +215,7 @@ export function NativeChatQuestionCard({
     const next = selections.map((s, i) => (i === index ? chosen : s))
     setSelections(next)
     autoAdvance.cancel()
-    if (picked && !q.multiSelect && !showsPreviews) {
+    if (picked && !q.multiSelect && !showsPreviews && !freeTextInput?.allowWithOptions) {
       autoAdvance.schedule(() => advanceOrSubmit(next, otherText))
     }
   }

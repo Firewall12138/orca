@@ -166,6 +166,8 @@ export type AgentJournalPromptOption = {
 
 export type AgentJournalFreeTextInput = {
   allowEmpty?: boolean
+  /** The provider accepts this text as a note alongside an option, or as the whole answer. */
+  allowWithOptions?: true
   multiline?: boolean
   initialValue?: string
   placeholder?: string
