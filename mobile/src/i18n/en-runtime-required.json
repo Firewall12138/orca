@@ -1,4 +1,13 @@
 {
+  "accounts": {
+    "hostSignIn": {
+      "errors": {
+        "noPrompt": "The server's login command didn't show a sign-in link within a minute. Update Orca on the server, then try again.",
+        "ownerSilent": "The device that started this sign-in stopped answering.",
+        "superseded": "An account change on this host stopped the sign-in. Start it again."
+      }
+    }
+  },
   "agentHistory": {
     "interrupted": {
       "count_one": "{{count}} chat was interrupted",
@@ -430,6 +439,10 @@
         "moveFailed_one": "Couldn’t move it: {{why}}",
         "moveFailed_other": "Couldn’t move {{count}} items: {{why}}"
       }
+    },
+    "list": {
+      "showMoreBots_one": "Show {{count}} more bot",
+      "showMoreBots_other": "Show {{count}} more bots"
     },
     "memory": {
       "topicLines_one": "{{count}} line",
@@ -952,11 +965,11 @@
       }
     },
     "notice": {
+      "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
+      "accountSwitch": "Finishing this turn on {{from}}. Your next message uses {{to}}.",
       "modelFallback": "Claude switched models: {{from}} → {{to}}."
     },
     "queuedMessages": {
-      "moreCount_one": "{{count}} more",
-      "moreCount_other": "{{count}} more",
       "queuedCount_one": "{{count}} queued message",
       "queuedCount_other": "{{count}} queued messages"
     },
@@ -1068,8 +1081,8 @@
         "earlierMessages_other": "{{count}} earlier messages in the thread"
       },
       "turnDiff": {
-        "changedFiles_one": "{{count}} changed file",
-        "changedFiles_other": "{{count}} changed files"
+        "changed_one": "Changed {{count}} file",
+        "changed_other": "Changed {{count}} files"
       },
       "workerDock": {
         "taskCount_one": "{{count}} task",
@@ -1089,6 +1102,12 @@
       "children_other": "{{count}} children"
     }
   },
+  "diagnostics": {
+    "troubleshootView": {
+      "problems_one": "{{count}} problem",
+      "problems_other": "{{count}} problems"
+    }
+  },
   "dictation": {
     "controls": {
       "durationMinutes_one": "{{count}} minute",
@@ -1102,6 +1121,16 @@
       "repairRequired": "Re-pair this phone with the computer to use dictation.",
       "sessionLimit": "Too many devices are dictating on this computer. Try again when one finishes.",
       "sessionLost": "Dictation lost its connection to the computer. Try again."
+    }
+  },
+  "files": {
+    "fileExplorerUpload": {
+      "clashTitleSeveral_one": "{{count}} file is already in {{folder}}",
+      "clashTitleSeveral_other": "{{count}} files are already in {{folder}}",
+      "lost_one": "{{count}} file wasn't uploaded: the phone let go of it. Pick it again.",
+      "lost_other": "{{count}} files weren't uploaded: the phone let go of them. Pick them again.",
+      "uploaded_one": "Uploaded {{count}} file to {{folder}}",
+      "uploaded_other": "Uploaded {{count}} files to {{folder}}"
     }
   },
   "home": {
@@ -1118,6 +1147,12 @@
       }
     }
   },
+  "host": {
+    "updates": {
+      "terminals_one": "{{count}} terminal",
+      "terminals_other": "{{count}} terminals"
+    }
+  },
   "hostScreen": {
     "deleteConfirm": {
       "changes_one": "{{count}} uncommitted change",
@@ -1127,6 +1162,10 @@
       "activeFilters_one": "Workspace options ({{count}} filter active)",
       "activeFilters_other": "Workspace options ({{count}} filters active)"
     }
+  },
+  "newWorkspace": {
+    "groupProjects_one": "Group · {{count}} project",
+    "groupProjects_other": "Group · {{count}} projects"
   },
   "pullRequest": {
     "commentCard": {
@@ -1368,10 +1407,6 @@
     "githubProjectList": {
       "moreFields_one": "+{{count}} field",
       "moreFields_other": "+{{count}} fields"
-    },
-    "itemDetailContent": {
-      "pipelineJobs_one": "{{count}} jobs",
-      "pipelineJobs_other": "{{count}} jobs"
     },
     "pickerProjection": {
       "repos_one": "{{count}} repo",

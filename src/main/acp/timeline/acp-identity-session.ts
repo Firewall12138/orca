@@ -7,14 +7,18 @@ import type { createLegacyProviderTimelineIdentityScheme } from '../../native-ch
 export function matchesAcpRequestRow(
   itemId: string,
   requestKey: string,
-  context: { sessionId: string; generation: string },
+  context: { sessionId: string; generation: string; requestGeneration?: string },
   scheme: ReturnType<typeof createLegacyProviderTimelineIdentityScheme>
 ): boolean {
   const identity = parseAgentJournalItemKey(itemId)
   if (identity?.provider !== 'legacy' || identity.sessionId !== context.sessionId) {
     return false
   }
-  const first = scheme.request({ generation: context.generation, key: requestKey, incarnation: 1 })
+  const first = scheme.request({
+    generation: context.requestGeneration ?? context.generation,
+    key: requestKey,
+    incarnation: 1
+  })
   const prefix = first.provider === 'legacy' ? first.recordId : null
   return identity.recordId === prefix || identity.recordId.startsWith(`${prefix}#`)
 }

@@ -1,3 +1,4 @@
+import { acpChatModel } from './acp-model-menu'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { SessionConfigOption, SessionModelState } from '../generated/acp-protocol.generated'
 import {
@@ -158,6 +159,7 @@ export function resolveAcpOptionWrite(
       AcpDialect,
       | 'preferSessionModels'
       | 'chatModelIds'
+      | 'chatModelSplitsVariant'
       | 'fastConfigId'
       | 'thinkingConfigId'
       | 'contextConfigId'
@@ -186,7 +188,7 @@ export function resolveAcpOptionWrite(
       return { method: 'model', modelId: value }
     }
     const option = acpSelectOption(configOptions, 'model', dialect.preferSessionModels)
-    const model = dialect.chatModelIds?.get(value) ?? value
+    const model = acpChatModel(dialect, value, option)
     return option
       ? { method: 'config', configId: option.id, value: model }
       : models

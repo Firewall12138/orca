@@ -38,6 +38,7 @@ export class AcpStructuredOptions {
       | 'familyEfforts'
       | 'withheldCommands'
       | 'chatModelIds'
+      | 'chatModelSplitsVariant'
       | 'effortChangesModel'
       | 'clampsUnlistedEffort'
       | 'builtinCommands'

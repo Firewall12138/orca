@@ -6,7 +6,8 @@ import { checkAcpLaunchVersion } from './acp-launch-version'
 import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 import { deliverHostMcpServersBesideConfig } from '../../mcp-servers/session-host-mcp-delivery'
-import { acpBotMcpServers } from '../../bots/bot-tools-acp'
+import { acpLaunchServers } from '../../bots/bot-tools-acp'
+import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 
 import {
@@ -176,7 +177,7 @@ export function acpStructuredLaunchPart(
     // PATH may have changed since chat creation.
     const launchVersion = await checkAcpLaunchVersion(
       spec,
-      { command, prefixArgs, cwd, env },
+      { command, prefixArgs, cwd, env, chat: identity.sessionId },
       roots.length > 0,
       deps.probeVersion
     )
@@ -207,16 +208,13 @@ export function acpStructuredLaunchPart(
           version: launchedVersion
         })) ?? [])
     // An agent that ignores a session's servers gets none of the host list's; a bot's own are noted off.
-    const named = { env, cwd, also: ownServers.map((one) => one.name), hostOff: !!spec.botToolsOff }
+    const also = ownServers.map((one) => one.name)
+    const named = { env, cwd, also, hostOff: !!spec.botToolsOff, relays: acpSpecRelays(spec) }
     const tools = await deliverHostMcpServersBesideConfig(basis, spec.agent, named)
     // Why a bot's tools are off for this agent; its chat starts without them and is told so.
     const toolsOff = tools.servers.length > 0 ? spec.botToolsOff : undefined
-    const own = await basis.instructions(
-      linkedSkillsSection(
-        linked.projects,
-        linkedRoot && loaded.includes(linkedRoot) ? [] : linked.projects
-      )
-    )
+    const unloaded = linkedRoot && loaded.includes(linkedRoot) ? [] : linked.projects
+    const own = await basis.instructions(linkedSkillsSection(linked.projects, unloaded))
     const delivered = await acpInstructionsWithVisuals(
       spec,
       deps,
@@ -232,12 +230,10 @@ export function acpStructuredLaunchPart(
     const instructions = delivered.launch
     const visualsLoaded = skillLoaded ?? (delivered.visuals ? visuals : null)
     const fullAccess = basis.permissionMode === 'full-access'
-    const botServers = toolsOff ? [] : acpBotMcpServers(tools)
-    // On a shared name the bot's server wins; the host list's never shares one (above).
-    const mcpServers = [
-      ...botServers,
-      ...ownServers.filter((own) => !botServers.some((bot) => bot.name === own.name))
-    ]
+    // The host list's never shares a name with the agent's own (above).
+    // A loader that needs the agent's version reads nothing without it (a kept agent's launch).
+    const ownRead = !spec.ownMcpServers || (launchedVersion ?? null) !== null
+    const { mcpServers, toolsKey } = await acpLaunchServers(tools, ownServers, toolsOff, ownRead)
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     // A load restores the conversation's own model, and a stale role there would stop the agent
     // before it opens; resumed chats apply their model through the session instead.
@@ -274,6 +270,9 @@ export function acpStructuredLaunchPart(
           : {}),
         ...(instructions?.release ? { release: instructions.release } : {}),
         ...(mcpServers.length > 0 ? { mcpServers } : {}),
+        ...(toolsKey ? { toolsKey } : {}),
+        // A token this app's tool relay issued for this run ends with it, so the agent does too.
+        ...(tools.appBound ? { appBoundGrants: true as const } : {}),
         ...(model ? { launchModel: model } : {}),
         ...(startupOptions ? { startupOptions } : {}),
         ...(launchedVersion ? { version: launchedVersion } : {}),

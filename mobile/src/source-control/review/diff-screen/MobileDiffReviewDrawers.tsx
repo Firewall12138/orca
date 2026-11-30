@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
+import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
 import { KeyboardAvoidingView, Pressable, Text, View } from 'react-native'
 import { Copy, Plus, Send } from 'lucide-react-native'
 import { getRuntimePathBasename } from '../../../../../src/shared/file-access/cross-platform-path'
-import { colors } from '../../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { sendSheetMessage } from './mobile-diff-review-send-copy'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { ActionSheetAction } from '../../../components/sheets/ActionSheetModal'
@@ -13,11 +13,12 @@ import { KeyedBottomDrawer } from '../../../components/bottom-drawer/keyed-botto
 import type { ComposerState, SendSheetState } from '../diff-state/mobile-diff-review-screen-model'
 import { reviewSheetKey, type ReviewSheet } from '../diff-actions/mobile-diff-review-sheets'
 import type { useMobileDiffReviewController } from '../use-mobile-diff-review-controller'
-import { mobileDiffReviewStyles as styles } from './mobile-diff-review-screen-styles'
+import { mobileDiffReviewStylesSheet } from './mobile-diff-review-screen-styles'
 import { TextField } from '../../../components/composer-input/TextField'
 import { ListGroup, ListRow } from '../../../components/list/ListGroup'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
-import { prSheetStyles } from '../pull-request/pr-tab-styles'
+import { prSheetStylesSheet } from '../pull-request/pr-tab-styles'
+import { useThemedStyles } from '../../../theme/themed-styles'
 import { hostOs } from '../../../platform/host-os'
 import { MobileDiffReviewFilesSheet } from './MobileDiffReviewFilesSheet'
 import { MobileDiffReviewRangeSheet } from './MobileDiffReviewRangeSheet'
@@ -83,11 +84,14 @@ function ReviewSheetContent({ controller, sheet }: Props & { sheet: ReviewSheet 
         <MobileDiffReviewFilesSheet
           queue={controller.filteredQueue}
           currentKey={controller.currentItem?.key ?? null}
-          subtitle={mobileDiffReviewFilesSubtitle({
-            scope: controller.currentItem?.scope ?? null,
-            count: controller.filteredQueue.length,
-            viewedCount: controller.reviewedCount
-          })}
+          subtitle={mobileDiffReviewFilesSubtitle(
+            {
+              scope: controller.currentItem?.scope ?? null,
+              count: controller.filteredQueue.length,
+              viewedCount: controller.reviewedCount
+            },
+            t
+          )}
           onSelect={(item) => {
             controller.selectItem(item)
             controller.closeSheet('files')
@@ -122,6 +126,8 @@ function useSendActions(
   only: readonly string[] | undefined
 ) {
   const t = useMobileTranslation()
+  // New Agent Session on a computer too old to start one from a phone says so as the shared line.
+  const hostUpdateLine = useHostUpdateToast().message
   return useMemo<ActionSheetAction[]>(() => {
     const comments = only
       ? controller.unsentComments.filter((comment) => only.includes(comment.id))
@@ -148,9 +154,7 @@ function useSendActions(
         icon: Plus,
         disabled: comments.length === 0 || controller.agentLaunchAvailability !== 'available',
         ...(controller.agentLaunchAvailability === 'update-required'
-          ? {
-              hint: t('components.diffReviewDrawers.updateRequired', 'Update Orca on this host')
-            }
+          ? { hint: hostUpdateLine }
           : controller.agentLaunchAvailability === 'unverified'
             ? {
                 hint: t(
@@ -173,11 +177,12 @@ function useSendActions(
         onPress: () => void controller.copyNotes(only ? comments : undefined)
       }
     ]
-  }, [controller, load, only, t])
+  }, [controller, hostUpdateLine, load, only, t])
 }
 
 function NoteComposerContent({ controller, composer }: Props & { composer: ComposerState }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(mobileDiffReviewStylesSheet)
+  const prSheetStyles = useThemedStyles(prSheetStylesSheet)
   const t = useMobileTranslation()
   const [busy, setBusy] = useState(false)
   const run = (action: () => Promise<void>) => {
@@ -232,7 +237,8 @@ function NoteComposerContent({ controller, composer }: Props & { composer: Compo
 }
 
 function CompletionContent({ controller }: Props) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(mobileDiffReviewStylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const fileCount = controller.filteredQueue.length
   const count = controller.screenState.kind === 'ready' ? controller.screenState.comments.length : 0

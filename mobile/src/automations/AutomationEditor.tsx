@@ -7,11 +7,11 @@ import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-
 import { FieldTextInput } from '../components/composer-input/FieldTextInput'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
+import { translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsNote } from '../settings/settings-screen-frame'
 import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { MobileNewTabAgentOption } from '../session/agent-launch/mobile-new-tab-agent-options'
 import type { MobileAutomation } from './automation-reply-schema'
@@ -35,8 +35,9 @@ import type { PresentAutomationSheet } from './AutomationSheets'
 import { BotAutomationWhenRows } from './BotAutomationWhenRows'
 import { AutomationWhereRows } from './AutomationWhereRows'
 import { AutomationAdvancedRows, AutomationTimeZoneRow } from './AutomationAdvancedRows'
-import { automationErrorMessage } from './automation-error'
-import { automationStyles } from './automation-styles'
+import { automationErrorMessage, isAgentVerificationRefusal } from './automation-error'
+import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
+import { automationStylesSheet } from './automation-styles'
 
 /** Which part of the editor a detail row opens; none opens all of it. */
 export type AutomationEditorSection = 'prompt' | 'where' | 'when'
@@ -67,7 +68,8 @@ export function AutomationEditor(props: {
   onSave: (draft: AutomationDraft, original: AutomationDraft, targets: AutomationTargets) => void
 }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const automationStyles = useThemedStyles(automationStylesSheet)
   const { present } = props
   const form = useAutomationEditorDraft(props.draftKey, props.current, props.initialDraft)
   const { draft, setDraft, original } = form
@@ -87,7 +89,8 @@ export function AutomationEditor(props: {
   const [targets, setTargets] = useState<AutomationTargets | null>(null)
   const [agents, setAgents] = useState<MobileNewTabAgentOption[]>([])
   const [agentsLoading, setAgentsLoading] = useState(true)
-  const [agentError, setAgentError] = useState<string | null>(null)
+  // The agent check's failure, kept untranslated: its line follows the language and its kind is read from it.
+  const [agentFailure, setAgentFailure] = useState<{ failure: unknown } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [inventoryLimit, setInventoryLimit] = useState(200)
   const [reload, setReload] = useState(0)
@@ -133,7 +136,7 @@ export function AutomationEditor(props: {
       })
       .catch((failure: unknown) => {
         if (active && generation === props.client.getGeneration?.()) {
-          setError(automationErrorMessage(failure))
+          setError(automationErrorMessage(failure, translate))
         }
       })
     return () => {
@@ -145,14 +148,14 @@ export function AutomationEditor(props: {
     if (!setup || !props.connected) {
       setAgentsLoading(false)
       setAgents([])
-      setAgentError(null)
+      setAgentFailure(null)
       return
     }
     let active = true
     const generation = props.client.getGeneration?.()
     setAgentsLoading(true)
     setAgents([])
-    setAgentError(null)
+    setAgentFailure(null)
     void loadAutomationAgents(
       props.client,
       setup,
@@ -171,7 +174,7 @@ export function AutomationEditor(props: {
       .catch((failure: unknown) => {
         if (active && generation === props.client.getGeneration?.()) {
           setAgents([])
-          setAgentError(automationErrorMessage(failure))
+          setAgentFailure({ failure })
         }
       })
       .finally(() => {
@@ -233,9 +236,12 @@ export function AutomationEditor(props: {
       }
     />
   )
+  const agentError = agentFailure ? automationErrorMessage(agentFailure.failure, t) : null
   const noAgents = !agentsLoading && !agentError && setup && agents.length === 0 && !props.current
   // A failed save lands in the page's notes, which the sheet covers.
   const note = error ?? agentError ?? props.saveError
+  // Refreshing can't help a host too old to check agents; the notice offers the update instead.
+  const hostOutdated = !error && isAgentVerificationRefusal(agentFailure?.failure)
   const main = (
     <View>
       <SheetHeader
@@ -264,8 +270,20 @@ export function AutomationEditor(props: {
         }}
       />
       <View style={[styles.content, section && styles.sectionOnly]}>
-        {note ? <SettingsNote error>{note}</SettingsNote> : null}
-        {(error && !targets) || agentError ? (
+        {hostOutdated ? (
+          <ListGroup>
+            <HostUpdateNotice
+              variant="row"
+              feature={t(
+                'automations.mobile.agentVerificationNeedsNewerOrca',
+                'Checking this project’s agents needs a newer version.'
+              )}
+            />
+          </ListGroup>
+        ) : note ? (
+          <SettingsNote error>{note}</SettingsNote>
+        ) : null}
+        {!hostOutdated && ((error && !targets) || agentError) ? (
           <ListGroup>
             <ListRow
               title={t('automations.mobile.refresh', 'Refresh')}
@@ -395,7 +413,7 @@ export function AutomationEditor(props: {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet(() => ({
   content: { gap: spacing.sm, paddingBottom: spacing.xl },
   sectionOnly: { paddingTop: spacing.xs },
   advanced: { marginTop: spacing.sm }

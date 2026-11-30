@@ -2,10 +2,12 @@ import { Children, Fragment, isValidElement, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import { Check, ChevronDown, ChevronRight } from 'lucide-react-native'
 import { DisclosureChevron } from './DisclosureChevron'
+import { MiddleClippedText } from './MiddleClippedText'
 import { triggerSelection } from '../../platform/haptics/haptics'
-import { colors, feedback, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { MiddleEllipsisText } from '../text/MiddleEllipsisText'
 
 export const LIST_ROW_PADDING = spacing.lg
 export const LIST_LEADING_SLOT = 24
@@ -20,7 +22,7 @@ type ListGroupProps = {
 
 /** Rows on one rounded surface with hairlines between them; the group draws the separators, never the rows. */
 export function ListGroup({ children, separatorInset = LIST_ROW_PADDING, style }: ListGroupProps) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const rows = Children.toArray(children).filter(isValidElement)
   return (
     <View style={[styles.group, style]}>
@@ -34,7 +36,7 @@ export function ListGroup({ children, separatorInset = LIST_ROW_PADDING, style }
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   group: {
     borderRadius: radii.surface,
     backgroundColor: colors.sheetGroup,
@@ -58,6 +60,8 @@ type SectionHeaderProps = {
   onToggle?: () => void
   /** Less space above, for the first section under a header. */
   first?: boolean
+  /** Cut a long title in the middle, for a path whose end is the part that differs. */
+  clipMiddle?: boolean
 }
 
 /** A section's label above a ListGroup: 13 pt in sentence case, lined up with the row text. */
@@ -67,15 +71,21 @@ export function SectionHeader({
   trailing,
   expanded,
   onToggle,
-  first = false
+  first = false,
+  clipMiddle = false
 }: SectionHeaderProps) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const sectionHeaderStyles = useThemedStyles(sectionHeaderStylesSheet)
   const label = (
     <>
       {icon}
-      <Text style={sectionHeaderStyles.title} numberOfLines={1}>
-        {title}
-      </Text>
+      {clipMiddle ? (
+        <MiddleClippedText style={sectionHeaderStyles.title}>{title}</MiddleClippedText>
+      ) : (
+        <Text style={sectionHeaderStyles.title} numberOfLines={1}>
+          {title}
+        </Text>
+      )}
       <View style={sectionHeaderStyles.spacer} />
       {typeof trailing === 'string' ? (
         <Text style={sectionHeaderStyles.title}>{trailing}</Text>
@@ -110,7 +120,7 @@ export function SectionHeader({
   )
 }
 
-const sectionHeaderStyles = themedStyleSheet(() => ({
+const sectionHeaderStylesSheet = themedStyleSheet((colors) => ({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -131,6 +141,9 @@ type ListRowProps = {
   title: string
   /** The title is a sentence (a fact, a message) and wraps rather than cutting off. */
   wrapTitle?: boolean
+  /** A long title loses its middle, not its end; 'email' keeps the name before "@" whole, since that
+   *  is what tells accounts on one domain apart. */
+  titleEllipsis?: 'middle' | 'email'
   subtitle?: string
   /** The subtitle is code, e.g. a command, and is set in the monospace face. */
   subtitleMono?: boolean
@@ -154,6 +167,8 @@ type ListRowProps = {
   leading?: ReactNode
   /** The current value in grey, e.g. "This computer". */
   value?: string
+  /** A value that is a status, e.g. "2 failing", in its tone's colour. */
+  valueColor?: string
   /** A small mark before the value, e.g. an agent's logo. */
   valueIcon?: ReactNode
   /** Anything after the value: a switch, a badge, a spinner. */
@@ -174,6 +189,8 @@ type ListRowProps = {
   disabled?: boolean
   /** Working on a press: stops taking taps without the disabled dimming. */
   busy?: boolean
+  /** Groups a non-pressable row into one accessible element with `accessibilityLabel`; omit when children carry independent content or controls. */
+  accessible?: boolean
   accessibilityLabel?: string
   accessibilityRole?: 'button' | 'link' | 'radio' | 'checkbox' | 'switch'
   testID?: string
@@ -183,6 +200,7 @@ type ListRowProps = {
 export function ListRow({
   title,
   wrapTitle = false,
+  titleEllipsis,
   subtitle,
   subtitleMono = false,
   subtitleColor,
@@ -195,6 +213,7 @@ export function ListRow({
   detail,
   leading,
   value,
+  valueColor,
   valueIcon,
   accessory,
   navigates = false,
@@ -207,34 +226,38 @@ export function ListRow({
   onLongPress,
   disabled = false,
   busy = false,
+  accessible,
   accessibilityLabel,
   accessibilityRole,
   testID
 }: ListRowProps) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const listRowStyles = useThemedStyles(listRowStylesSheet)
   const inertState = { disabled: disabled || busy, ...(busy && { busy }) }
   const rowStyle = [
     listRowStyles.row,
     subtitle !== undefined && listRowStyles.rowTwoLine,
     disabled && listRowStyles.disabled
   ]
+  const titleStyle = [
+    listRowStyles.title,
+    subtitle !== undefined && listRowStyles.titleEmphasis,
+    strong && listRowStyles.titleStrong,
+    destructive && listRowStyles.titleDestructive,
+    accent && listRowStyles.titleAccent
+  ]
   const main = (
     <View style={listRowStyles.main}>
-      <Text
-        style={[
-          listRowStyles.title,
-          subtitle !== undefined && listRowStyles.titleEmphasis,
-          strong && listRowStyles.titleStrong,
-          destructive && listRowStyles.titleDestructive,
-          accent && listRowStyles.titleAccent
-        ]}
-        numberOfLines={wrapTitle ? undefined : 1}
-      >
-        {titlePrefix !== undefined ? (
-          <Text style={listRowStyles.titlePrefix}>{`${titlePrefix} `}</Text>
-        ) : null}
-        {title}
-      </Text>
+      {titleEllipsis && !wrapTitle && titlePrefix === undefined ? (
+        <MiddleEllipsisText style={titleStyle} text={title} email={titleEllipsis === 'email'} />
+      ) : (
+        <Text style={titleStyle} numberOfLines={wrapTitle ? undefined : 1}>
+          {titlePrefix !== undefined ? (
+            <Text style={listRowStyles.titlePrefix}>{`${titlePrefix} `}</Text>
+          ) : null}
+          {title}
+        </Text>
+      )}
       {subtitle !== undefined ? (
         <WithIcon icon={subtitleIcon}>
           <Text
@@ -276,7 +299,10 @@ export function ListRow({
       )}
       {value !== undefined ? (
         <WithIcon icon={valueIcon} shrink>
-          <Text style={listRowStyles.value} numberOfLines={1}>
+          <Text
+            style={[listRowStyles.value, valueColor !== undefined && { color: valueColor }]}
+            numberOfLines={1}
+          >
             {value}
           </Text>
         </WithIcon>
@@ -289,7 +315,13 @@ export function ListRow({
   )
   if (onPress === undefined) {
     return (
-      <View style={rowStyle} testID={testID}>
+      <View
+        style={rowStyle}
+        accessible={accessible}
+        accessibilityLabel={accessible ? accessibilityLabel : undefined}
+        accessibilityState={accessible && disabled ? { disabled: true } : undefined}
+        testID={testID}
+      >
         {content}
       </View>
     )
@@ -330,6 +362,7 @@ function WithIcon({
   shrink?: boolean
   children: ReactNode
 }) {
+  const listRowStyles = useThemedStyles(listRowStylesSheet)
   if (icon === undefined || icon === null) {
     return <>{children}</>
   }
@@ -341,7 +374,7 @@ function WithIcon({
   )
 }
 
-const listRowStyles = themedStyleSheet(() => ({
+const listRowStylesSheet = themedStyleSheet((colors) => ({
   row: {
     minHeight: 48,
     flexDirection: 'row',

@@ -1,6 +1,9 @@
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionProviderOpenResult } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
-import type { StructuredAgentSessionSetOptionInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type {
+  AgentSessionAcquisition,
+  StructuredAgentSessionSetOptionInput
+} from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AcpAgentError } from '../../transport/acp-errors'
 import { acpAuthenticationRequired, acpSignInRequiredFailure } from '../../turns/acp-prompt-failure'
 import type { AcpStructuredSession } from '../acp-structured-session-contract'
@@ -16,6 +19,7 @@ export type AcpStructuredChild = Pick<
   | 'permissionModes'
   | 'permission'
   | 'launchArgsGrantFullAccess'
+  | 'endedBeforeAcquire'
   | 'connection'
   | 'closeRequested'
   | 'failureClose'
@@ -33,6 +37,11 @@ export type AcpStructuredChild = Pick<
   open: (signal: AbortSignal) => Promise<StructuredAgentSessionProviderOpenResult>
   closing?: Promise<boolean>
   dispose: () => void
+}
+
+export type AcpChildAcquisition = {
+  acquisition: AgentSessionAcquisition
+  session: AcpStructuredChild
 }
 
 export function isAcpReadySession(

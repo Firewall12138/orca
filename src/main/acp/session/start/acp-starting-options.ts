@@ -64,23 +64,31 @@ export async function applyAcpStartingOptions(input: StartingOptionsInput): Prom
   const { launch, options, connection, assertCurrent } = input
   const agentName = acpAgentName(launch.spec.agent)
   const mode = launch.spec.permissionModeConfig
-  if (mode && input.permissionMode !== 'own') {
+  if (mode && input.permissionMode !== 'own' && !connection.kept) {
     const wanted = input.permissionMode ?? 'ask'
     const requested = input.permissionModes?.[wanted]
     if (requested === undefined) {
       throw new Error(`${agentName} on this host cannot run in the ${wanted} permission mode`)
     }
     const configId = options.modeConfigId()
-    await connection.setConfigOption(configId, requested, undefined, ({ configOptions }) => {
+    const current = (configOptions: typeof options.configOptions) =>
+      configOptions.find((option) => option.id === configId)?.currentValue
+    const enforced =
+      !input.newSession &&
+      mode.reopenReportsEnforcedMode === true &&
+      current(options.configOptions) === requested
+    if (!enforced) {
+      await connection.setConfigOption(configId, requested, undefined, ({ configOptions }) => {
+        assertCurrent()
+        if (current(configOptions) !== requested) {
+          throw new Error('Permission mode could not be confirmed')
+        }
+        options.adoptConfigOptions(configOptions)
+      })
       assertCurrent()
-      if (configOptions.find((option) => option.id === configId)?.currentValue !== requested) {
-        throw new Error('Permission mode could not be confirmed')
-      }
-      options.adoptConfigOptions(configOptions)
-    })
-    assertCurrent()
+    }
   }
-  if (launch.spec.dialect.reapplyModelOnOpen) {
+  if (launch.spec.dialect.reapplyModelOnOpen && !connection.kept) {
     const model = options.read().current.model
     if (model) {
       await applyStartingOption(input, STARTING_OPTIONS[0], model, true)
