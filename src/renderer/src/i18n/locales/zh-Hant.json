@@ -1202,6 +1202,76 @@
       },
       "sessionHost": {
         "sshDetail": "此 SSH 主機的頁面會在這台電腦上開啟。"
+      },
+      "chromeBridge": {
+        "activeTab": "目前",
+        "addRule": "新增",
+        "agentConfigured": "已連線",
+        "agentDetected": "已偵測",
+        "agentDisabled": "已移除該智能體的 Chrome Bridge MCP",
+        "agentEnabled": "已為該智能體接入 Chrome Bridge MCP",
+        "agentNotFound": "未偵測到",
+        "agentsDescription": "將 Cursor、Codex 與 Trae CLI 一鍵接入共用的 Chrome 橋接持久 REPL。",
+        "agentsHeading": "智能體持久 REPL MCP 接入",
+        "claim": "認領",
+        "connect": "連線",
+        "copiedExtensionsUrl": "已複製 chrome://extensions",
+        "copyFailed": "複製失敗",
+        "copyMcpJson": "複製 MCP JSON",
+        "defaultAllow": "預設：允許",
+        "defaultConfirm": "預設：寫入確認",
+        "defaultDeny": "預設：封鎖",
+        "detach": "中斷",
+        "disconnect": "移除",
+        "domainPolicyDesc": "零延遲本機規則（不傳送雲端檢測），支援 *.example.com 等萬用字元。",
+        "domainPolicyHeading": "本機網域安全防護",
+        "engineNode": "Node 回退引擎",
+        "engineRust": "Rust 原生引擎",
+        "extensionIdLabel": "固定擴充功能 ID：{{id}}",
+        "fallbackNote": "目前使用 Node 回退宿主。安裝 Rust 並執行 build-chrome-bridge.mjs 即可啟用 Rust 原生宿主。",
+        "focus": "聚焦",
+        "hostInstalled": "已安裝 Chrome 橋接原生宿主，請在 chrome://extensions 載入擴充功能。",
+        "idleDetachDesc": "閒置逾時後自動釋放 chrome.debugger 以清除偵錯橫幅。",
+        "idleDetachLabel": "偵錯器閒置自動中斷逾時",
+        "installHost": "安裝原生宿主",
+        "kw": {
+          "background": "背景點擊 隱形滑鼠",
+          "bridge": "chrome 橋接 外部瀏覽器",
+          "cdp": "cdp",
+          "cursor": "虛擬游標 接管",
+          "extension": "chrome 擴充功能",
+          "mcp": "mcp",
+          "policy": "網域策略",
+          "repl": "repl"
+        },
+        "lightLaneDesc": "優先使用 chrome.scripting 讀取快照，不顯示偵錯橫幅。",
+        "lightLaneLabel": "零橫幅輕量讀取通道",
+        "liveControlDescription": "認領已登入分頁至 Orca 群組、中斷 CDP 隱藏橫幅或全部急停。",
+        "liveControlHeading": "即時 Chrome 分頁控制",
+        "loadError": "無法載入 Chrome 橋接狀態",
+        "mcpCopied": "已複製持久 REPL MCP 設定",
+        "navDescription": "透過雙通道腳本與 CDP 在背景操控已登入的外部 Chrome 分頁。",
+        "navTitle": "Chrome 橋接",
+        "openExtensionDir": "開啟擴充功能資料夾",
+        "openedExtensionDir": "已開啟擴充功能資料夾。請於 chrome://extensions 開啟開發人員模式並載入未封裝項目。",
+        "policyAllow": "允許",
+        "policyConfirmWrite": "寫入確認",
+        "policyDeny": "封鎖",
+        "refresh": "重新整理",
+        "reinstallHost": "重新安裝宿主",
+        "rustReady": "Rust 原生宿主已就緒，提供亞毫秒 AX Diff 與自適應 JPEG 縮放。",
+        "searchDescription": "背景操控已登入 Chrome 分頁，支援雙通道腳本、CDP、持久 JS REPL MCP 與本機網域策略。",
+        "searchTitle": "Chrome 橋接（外部瀏覽器）",
+        "sectionDescription": "使用雙通道腳本、背景 CDP 輸入、AXTree Diff 與持久 JS REPL MCP 操控已登入的 Chrome 分頁。",
+        "sectionTitle": "外部 Chrome 橋接",
+        "statusConnected": "Chrome 擴充功能已連線",
+        "statusNotInstalled": "尚未安裝原生宿主",
+        "statusWaiting": "已安裝原生宿主 — 等待 Chrome 擴充功能連線",
+        "stopAll": "全部急停",
+        "tabSummary": "{{tabs}} 個分頁 · {{attached}} 個 CDP",
+        "virtualCursorDesc": "於頁面顯示虛擬游標與一鍵接管按鈕；點擊與截圖前自動隱藏。",
+        "virtualCursorLabel": "彈簧虛擬游標與接管浮條",
+        "waitingForExtension": "請在 Chrome 載入擴充功能並保持視窗開啟以檢視即時分頁。"
       }
     },
     "agents": {
@@ -22896,6 +22966,14 @@
           "session": "工作階段"
         },
         "stillFailing": "重新連線後仍然失敗。"
+      },
+      "chromeTab": {
+        "buttonLabel": "參照 Chrome 分頁",
+        "disconnected": "Chrome 橋接尚未連線。請開啟 Chrome 橋接設定以連線擴充功能。",
+        "empty": "沒有符合的 Chrome 分頁。",
+        "loading": "正在載入 Chrome 分頁…",
+        "pickerTitle": "參照外部 Chrome 分頁",
+        "searchPlaceholder": "篩選 Chrome 分頁…"
       }
     },
     "tab": {
@@ -30718,5 +30796,52 @@
     "itemNeedsYou": "需要你",
     "accessContextExpires": "存取要求 · {{source}} · 將於 {{left}} 後過期",
     "toDo": "待辦"
+  },
+  "chromeBridge": {
+    "unknownDomain": "未知網域",
+    "tabNumber": "分頁 #{{id}}",
+    "durationMs": "{{duration}} 毫秒",
+    "approval": {
+      "action": "操作",
+      "allowOnce": "僅允許此次",
+      "deny": "拒絕",
+      "description": "智能體請求在受保護網域上執行瀏覽器寫入操作。",
+      "domain": "網域",
+      "title": "核准瀏覽器寫入操作",
+      "trustDomain": "信任此網域"
+    },
+    "handoff": {
+      "cancel": "取消",
+      "description": "請在 Chrome 中完成手動步驟，然後交還給智能體繼續執行。",
+      "focusChrome": "切換至 Chrome",
+      "resume": "交還給智能體",
+      "title": "需要人工接管瀏覽器"
+    },
+    "popover": {
+      "claimTab": "認領分頁",
+      "copyTabRef": "複製分頁參照",
+      "detachTab": "中斷偵錯器",
+      "focusTab": "聚焦分頁",
+      "notConnectedHelp": "Chrome 擴充功能尚未連線。請開啟 Chrome 橋接設定安裝或重新載入擴充功能。",
+      "offline": "未連線",
+      "openSettings": "開啟 Chrome 橋接設定",
+      "refresh": "重新整理",
+      "settings": "設定",
+      "stopAll": "全部急停",
+      "tabRefCopied": "已複製 Chrome 分頁參照",
+      "tabsHeader": "Chrome 分頁（{{count}}）",
+      "timelineEmpty": "尚未記錄瀏覽器操作。",
+      "timelineHeader": "即時動作時間軸",
+      "title": "Chrome 橋接"
+    },
+    "titlebar": {
+      "activeCdp": "Chrome 橋接 · {{count}} 個活躍 CDP 分頁",
+      "connected": "Chrome 橋接已連線",
+      "needsAttention": "Chrome 橋接 · {{count}} 項待處理",
+      "offline": "Chrome 橋接（未連線）",
+      "pillAttention": "Chrome · 待處理 {{count}}",
+      "pillCdp": "Chrome · {{count}} CDP",
+      "pillConnected": "Chrome"
+    }
   }
 }

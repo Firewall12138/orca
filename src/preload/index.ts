@@ -64,6 +64,7 @@ import { petApi } from './api/pets/pet-bridge'
 import { appIconApi } from './api/window-ui/app-icon-bridge'
 import { browserPasswordsApi } from './api/browser/browser-passwords-bridge'
 import { browserApi } from './api/browser/browser-bridge'
+import { chromeBridgeApi } from './api/browser/chrome-bridge-bridge'
 import { emulatorApi } from './api/emulator/emulator-bridge'
 import { hooksApi } from './api/agent-hooks/hooks-bridge'
 import { ephemeralVmApi } from './api/cloud-workspaces/ephemeral-vm-bridge'
@@ -179,6 +180,7 @@ const api = {
   pet: petApi,
   appIcon: appIconApi,
   browser: browserApi,
+  chromeBridge: chromeBridgeApi,
   browserPasswords: browserPasswordsApi,
   emulator: emulatorApi,
   hooks: hooksApi,

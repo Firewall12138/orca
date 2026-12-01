@@ -28,6 +28,8 @@ release/
 native/**/.build/
 native/windows-cli-launcher/target/
 native/windows-agent-hook/target/
+native/chrome-bridge-host/target/
+/resources/chrome-bridge/
 # node-gyp output for the Windows native addons; generated per host and ABI.
 native/windows-notifications/build/
 native/windows-notifications/bin/

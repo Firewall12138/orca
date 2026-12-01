@@ -1,0 +1,116 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Orca Chrome Bridge</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 12px;
+        width: 300px;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        font-size: 12px;
+        color: #111827;
+        background: #ffffff;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .title {
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .pill {
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        background: #f3f4f6;
+        color: #4b5563;
+      }
+      .pill.connected {
+        background: #dcfce7;
+        color: #166534;
+      }
+      .meta {
+        color: #6b7280;
+        margin-bottom: 10px;
+        line-height: 1.4;
+      }
+      .card {
+        border: 1px solid #e5e7eb;
+        border-radius: 8px;
+        padding: 8px;
+        margin-bottom: 10px;
+        background: #f9fafb;
+      }
+      .domain {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11px;
+        color: #374151;
+        margin-bottom: 6px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .seg {
+        display: flex;
+        gap: 4px;
+      }
+      .seg button {
+        flex: 1;
+        padding: 4px 6px;
+        font-size: 11px;
+      }
+      .seg button.active {
+        background: #111827;
+        color: #ffffff;
+        border-color: #111827;
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+      }
+      button {
+        flex: 1;
+        padding: 6px 10px;
+        border-radius: 6px;
+        border: 1px solid #d1d5db;
+        background: #ffffff;
+        color: #111827;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #f3f4f6;
+      }
+      button.danger {
+        border-color: #fca5a5;
+        color: #b91c1c;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="row">
+      <span class="title">Orca Chrome Bridge</span>
+      <span id="status-pill" class="pill">Checking</span>
+    </div>
+    <div id="meta" class="meta">Checking native host status...</div>
+    <div id="policy-card" class="card" style="display: none">
+      <div id="domain-label" class="domain"></div>
+      <div class="seg">
+        <button id="pol-allow" type="button">Allow</button>
+        <button id="pol-confirm" type="button">Confirm</button>
+        <button id="pol-deny" type="button">Deny</button>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="claim-btn" type="button">Claim Tab</button>
+      <button id="stop-btn" type="button" class="danger">Stop All</button>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>

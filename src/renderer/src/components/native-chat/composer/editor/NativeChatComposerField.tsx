@@ -6,6 +6,8 @@ import { flushSync } from 'react-dom'
 import { cn } from '@/lib/class-names'
 import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
 import { NativeChatComposerActions } from '../controls/NativeChatComposerActions'
+import { formatChromeTabReference } from '../controls/NativeChatChromeTabButton'
+import type { ChromeBridgeTabInfo } from '../../../../../../shared/browser/chrome-bridge/chrome-bridge-types'
 import { NativeChatComposerNotices } from '../controls/NativeChatComposerNotices'
 import { NativeChatImageAttachmentPreview } from '../../attachments/chips/NativeChatImageAttachmentPreview'
 
@@ -184,6 +186,21 @@ export function NativeChatComposerField({
 
   // Stable so the memoized option pickers keep their identity.
   const focusComposer = useCallback(() => textareaRef.current?.focus(), [textareaRef])
+  const selectChromeTab = useLatestHandler((tab: ChromeBridgeTabInfo) => {
+    const input = textareaRef.current
+    if (!input) {
+      return
+    }
+    const snippet = `${formatChromeTabReference(tab)} `
+    const current = input.value
+    const sep = current.length > 0 && !/\s$/.test(current) ? '\n' : ''
+    const nextValue = `${current}${sep}${snippet}`
+    input.value = nextValue
+    input.setSelectionRange?.(nextValue.length, nextValue.length)
+    editorDraftRef.current = nextValue
+    onDraftChange(nextValue, input)
+    input.focus()
+  })
   // A launch prompt sits in a popover, so it takes the app's surface instead of the chat's.
   const launch = launchPrompt !== undefined
   // A queued-message edit sits inside its queue row, so it skips the dock's strip, gutter and column.
@@ -334,6 +351,7 @@ export function NativeChatComposerField({
                 isDictating={isDictating}
                 isDictationHoldMode={isDictationHoldMode}
                 onAttach={attach}
+                onSelectChromeTab={selectChromeTab}
                 onDictationToggle={dictationToggle}
                 onDictationHoldStart={dictationHoldStart}
                 onDictationHoldEnd={dictationHoldEnd}

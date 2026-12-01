@@ -1230,6 +1230,76 @@
       },
       "sessionHost": {
         "sshDetail": "Pages for this SSH host open on this computer."
+      },
+      "chromeBridge": {
+        "activeTab": "Active",
+        "addRule": "Add",
+        "agentConfigured": "Connected",
+        "agentDetected": "Detected",
+        "agentDisabled": "Removed Chrome Bridge MCP from agent",
+        "agentEnabled": "Connected agent to Chrome Bridge MCP",
+        "agentNotFound": "Not found",
+        "agentsDescription": "Connect Cursor, Codex, and Trae CLI to the shared Chrome Bridge REPL (4 tools, cross-turn handles, AX diffs).",
+        "agentsHeading": "Agent Persistent REPL MCP",
+        "claim": "Claim",
+        "connect": "Connect",
+        "copiedExtensionsUrl": "Copied chrome://extensions",
+        "copyFailed": "Could not copy to clipboard",
+        "copyMcpJson": "Copy MCP JSON",
+        "defaultAllow": "Default: Allow",
+        "defaultConfirm": "Default: Confirm write",
+        "defaultDeny": "Default: Deny",
+        "detach": "Detach",
+        "disconnect": "Remove",
+        "domainPolicyDesc": "Zero-latency local rules (no cloud URL checks). Supports wildcards like *.example.com or *.example.org.",
+        "domainPolicyHeading": "Local Domain Guardrails",
+        "engineNode": "Node Fallback",
+        "engineRust": "Rust Native",
+        "extensionIdLabel": "Extension ID: {{id}}",
+        "fallbackNote": "Running with the Node fallback host. Install Rust and run build-chrome-bridge.mjs to enable the native Rust host.",
+        "focus": "Focus",
+        "hostInstalled": "Installed Chrome Bridge native host. Load the extension in chrome://extensions.",
+        "idleDetachDesc": "Automatically release chrome.debugger after idle periods to clear the debugging banner.",
+        "idleDetachLabel": "Auto-detach debugger timeout",
+        "installHost": "Install native host",
+        "kw": {
+          "background": "background click",
+          "bridge": "chrome bridge",
+          "cdp": "cdp",
+          "cursor": "virtual cursor",
+          "extension": "chrome extension",
+          "mcp": "mcp",
+          "policy": "domain policy",
+          "repl": "repl"
+        },
+        "lightLaneDesc": "Read AX snapshots via chrome.scripting first so the Chrome debugger banner stays hidden.",
+        "lightLaneLabel": "Zero-banner light read lane",
+        "liveControlDescription": "Claim any logged-in tab into an Orca group, detach CDP to clear the banner, or stop all automation.",
+        "liveControlHeading": "Live Chrome Tab Control",
+        "loadError": "Could not load Chrome Bridge status",
+        "mcpCopied": "Copied Persistent REPL MCP config",
+        "navDescription": "Control your logged-in Chrome tabs in the background with dual-lane scripting and CDP.",
+        "navTitle": "Chrome Bridge",
+        "openExtensionDir": "Open extension folder",
+        "openedExtensionDir": "Opened extension folder. Enable Developer Mode in chrome://extensions and click Load unpacked.",
+        "policyAllow": "Allow",
+        "policyConfirmWrite": "Confirm write",
+        "policyDeny": "Deny",
+        "refresh": "Refresh",
+        "reinstallHost": "Reinstall host",
+        "rustReady": "Rust native host binary is built for sub-millisecond AX diffs and adaptive JPEG scaling.",
+        "searchDescription": "Control your logged-in Chrome tabs in the background with dual-lane scripting, CDP input, persistent JS REPL MCP, and local domain policies.",
+        "searchTitle": "Chrome Bridge (External Browser)",
+        "sectionDescription": "Drive your logged-in Chrome tabs in the background using dual-lane scripting, CDP input, AXTree diffs, and a persistent JS REPL MCP.",
+        "sectionTitle": "External Chrome Bridge",
+        "statusConnected": "Chrome extension connected",
+        "statusNotInstalled": "Native host not installed",
+        "statusWaiting": "Native host installed — waiting for Chrome extension",
+        "stopAll": "Stop all",
+        "tabSummary": "{{tabs}} tabs · {{attached}} CDP",
+        "virtualCursorDesc": "Show an in-page pointer and one-click Take Over button. Automatically hidden during clicks and screenshots.",
+        "virtualCursorLabel": "Virtual cursor & takeover chip",
+        "waitingForExtension": "Load the unpacked extension in Chrome and keep one Chrome window open to inspect live tabs."
       }
     },
     "agents": {
@@ -23263,6 +23333,14 @@
         "sampleCall": "Sample call",
         "sampleNote": "Starts a real run",
         "send": "Send"
+      },
+      "chromeTab": {
+        "buttonLabel": "Mention Chrome tab",
+        "disconnected": "Chrome Bridge is not connected yet. Open Chrome Bridge settings to connect your Chrome extension.",
+        "empty": "No matching Chrome tabs.",
+        "loading": "Loading Chrome tabs...",
+        "pickerTitle": "Reference a Chrome tab",
+        "searchPlaceholder": "Filter Chrome tabs..."
       }
     },
     "tab": {
@@ -31652,6 +31730,54 @@
       "needAttention_other": "{{count}} need attention",
       "busy": "Busy",
       "busyOn": "Busy: {{names}}"
+    }
+  },
+  "chromeBridge": {
+    "unknownDomain": "Unknown domain",
+    "cdp": "CDP",
+    "tabNumber": "Tab #{{id}}",
+    "durationMs": "{{duration}} ms",
+    "approval": {
+      "action": "Action",
+      "allowOnce": "Allow once",
+      "deny": "Deny",
+      "description": "An agent requested a mutating browser action on a guarded domain.",
+      "domain": "Domain",
+      "title": "Approve browser write action",
+      "trustDomain": "Trust domain"
+    },
+    "handoff": {
+      "cancel": "Cancel",
+      "description": "Complete the manual step in Chrome, then hand control back to the agent.",
+      "focusChrome": "Focus Chrome",
+      "resume": "Hand back to agent",
+      "title": "Browser handoff needed"
+    },
+    "popover": {
+      "claimTab": "Claim tab",
+      "copyTabRef": "Copy tab reference",
+      "detachTab": "Detach debugger",
+      "focusTab": "Focus tab",
+      "notConnectedHelp": "Chrome extension is not connected. Open Chrome Bridge settings to install or reload the extension.",
+      "offline": "Offline",
+      "openSettings": "Open Chrome Bridge settings",
+      "refresh": "Refresh",
+      "settings": "Settings",
+      "stopAll": "Stop all",
+      "tabRefCopied": "Copied Chrome tab reference",
+      "tabsHeader": "Chrome Tabs ({{count}})",
+      "timelineEmpty": "No browser actions recorded yet.",
+      "timelineHeader": "Live Action Timeline",
+      "title": "Chrome Bridge"
+    },
+    "titlebar": {
+      "activeCdp": "Chrome Bridge · {{count}} active CDP tab(s)",
+      "connected": "Chrome Bridge connected",
+      "needsAttention": "Chrome Bridge · {{count}} awaiting action",
+      "offline": "Chrome Bridge (disconnected)",
+      "pillAttention": "Chrome · {{count}}",
+      "pillCdp": "Chrome · {{count}} CDP",
+      "pillConnected": "Chrome"
     }
   }
 }

@@ -486,6 +486,76 @@
       },
       "sessionHost": {
         "sshDetail": "この SSH ホストのページはこのコンピュータで開きます。"
+      },
+      "chromeBridge": {
+        "activeTab": "アクティブ",
+        "addRule": "追加",
+        "agentConfigured": "接続済み",
+        "agentDetected": "検出済み",
+        "agentDisabled": "Removed Chrome Bridge MCP from agent",
+        "agentEnabled": "Connected agent to Chrome Bridge MCP",
+        "agentNotFound": "未検出",
+        "agentsDescription": "Connect Cursor, Codex, and Trae CLI to the shared Chrome Bridge REPL (4 tools, cross-turn handles, AX diffs).",
+        "agentsHeading": "Agent永続 REPL MCP",
+        "claim": "取得",
+        "connect": "接続",
+        "copiedExtensionsUrl": "Copied chrome://extensions",
+        "copyFailed": "Could not copy to clipboard",
+        "copyMcpJson": "Copy MCP JSON",
+        "defaultAllow": "Default: Allow",
+        "defaultConfirm": "Default: Confirm write",
+        "defaultDeny": "Default: Deny",
+        "detach": "切断",
+        "disconnect": "削除",
+        "domainPolicyDesc": "Zero-latency local rules (no cloud URL checks). Supports wildcards like *.example.com or *.example.org.",
+        "domainPolicyHeading": "ローカルドメインポリシー",
+        "engineNode": "Node フォールバック",
+        "engineRust": "Rust ネイティブ",
+        "extensionIdLabel": "Extension ID: {{id}}",
+        "fallbackNote": "Running with the Node fallback host. Install Rust and run build-chrome-bridge.mjs to enable the native Rust host.",
+        "focus": "移動",
+        "hostInstalled": "Installed Chrome Bridge native host. Load the extension in chrome://extensions.",
+        "idleDetachDesc": "Automatically release chrome.debugger after idle periods to clear the debugging banner.",
+        "idleDetachLabel": "デバッガ自動切断タイムアウト",
+        "installHost": "ホストをインストール",
+        "kw": {
+          "background": "background click",
+          "bridge": "chrome bridge",
+          "cdp": "cdp",
+          "cursor": "virtual cursor",
+          "extension": "chrome extension",
+          "mcp": "mcp",
+          "policy": "domain policy",
+          "repl": "repl"
+        },
+        "lightLaneDesc": "Read AX snapshots via chrome.scripting first so the Chrome debugger banner stays hidden.",
+        "lightLaneLabel": "バナー非表示の軽量読み取り",
+        "liveControlDescription": "Claim any logged-in tab into an Orca group, detach CDP to clear the banner, or stop all automation.",
+        "liveControlHeading": "ライブ Chrome タブ制御",
+        "loadError": "Could not load Chrome Bridge status",
+        "mcpCopied": "Copied Persistent REPL MCP config",
+        "navDescription": "ログイン済み Chrome タブをバックグラウンドで高速操作します。",
+        "navTitle": "Chrome Bridge",
+        "openExtensionDir": "拡張機能フォルダを開く",
+        "openedExtensionDir": "Opened extension folder. Enable Developer Mode in chrome://extensions and click Load unpacked.",
+        "policyAllow": "許可",
+        "policyConfirmWrite": "書き込み時に確認",
+        "policyDeny": "拒否",
+        "refresh": "更新",
+        "reinstallHost": "ホストを再インストール",
+        "rustReady": "Rust native host binary is built for sub-millisecond AX diffs and adaptive JPEG scaling.",
+        "searchDescription": "Control your logged-in Chrome tabs in the background with dual-lane scripting, CDP input, persistent JS REPL MCP, and local domain policies.",
+        "searchTitle": "Chrome Bridge (External Browser)",
+        "sectionDescription": "Drive your logged-in Chrome tabs in the background using dual-lane scripting, CDP input, AXTree diffs, and a persistent JS REPL MCP.",
+        "sectionTitle": "外部 Chrome Bridge",
+        "statusConnected": "Chrome 拡張機能が接続済み",
+        "statusNotInstalled": "ネイティブホスト未インストール",
+        "statusWaiting": "ホスト導入済み — Chrome 拡張機能の接続待ち",
+        "stopAll": "すべて停止",
+        "tabSummary": "{{tabs}} tabs · {{attached}} CDP",
+        "virtualCursorDesc": "Show an in-page pointer and one-click Take Over button. Automatically hidden during clicks and screenshots.",
+        "virtualCursorLabel": "仮想カーソルと引き継ぎチップ",
+        "waitingForExtension": "Load the unpacked extension in Chrome and keep one Chrome window open to inspect live tabs."
       }
     },
     "agents": {
@@ -22166,6 +22236,14 @@
           "session": "セッション"
         },
         "stillFailing": "再接続後も失敗しています。"
+      },
+      "chromeTab": {
+        "buttonLabel": "Chrome タブを引用",
+        "disconnected": "Chrome Bridge is not connected yet. Open Chrome Bridge settings to connect your Chrome extension.",
+        "empty": "No matching Chrome tabs.",
+        "loading": "Loading Chrome tabs...",
+        "pickerTitle": "外部 Chrome タブを参照",
+        "searchPlaceholder": "Chrome タブを検索..."
       }
     },
     "tab": {
@@ -30715,5 +30793,49 @@
     "itemNeedsYou": "要対応",
     "accessContextExpires": "アクセスリクエスト · {{source}} · 残り {{left}}",
     "toDo": "要対応"
+  },
+  "chromeBridge": {
+    "approval": {
+      "action": "操作",
+      "allowOnce": "今回のみ許可",
+      "deny": "拒否",
+      "description": "Agentが保護対象ドメインで書き込み操作を要求しています。",
+      "domain": "ドメイン",
+      "title": "ブラウザ書き込み操作の承認",
+      "trustDomain": "このドメインを信頼"
+    },
+    "handoff": {
+      "cancel": "キャンセル",
+      "description": "Chrome で手動操作を完了し、Agentに制御を戻してください。",
+      "focusChrome": "Chrome を表示",
+      "resume": "Agentへ戻す",
+      "title": "ブラウザの手動引き継ぎが必要です"
+    },
+    "popover": {
+      "claimTab": "タブを取得",
+      "copyTabRef": "タブ参照をコピー",
+      "detachTab": "デバッガを切断",
+      "focusTab": "タブへ移動",
+      "notConnectedHelp": "Chrome extension is not connected. Open Chrome Bridge settings to install or reload the extension.",
+      "offline": "オフライン",
+      "openSettings": "Chrome Bridge 設定を開く",
+      "refresh": "更新",
+      "settings": "設定",
+      "stopAll": "すべて停止",
+      "tabRefCopied": "Chrome タブ参照をコピーしました",
+      "tabsHeader": "Chrome タブ ({{count}})",
+      "timelineEmpty": "ブラウザ操作はまだ記録されていません。",
+      "timelineHeader": "リアルタイム操作タイムライン",
+      "title": "Chrome Bridge"
+    },
+    "titlebar": {
+      "activeCdp": "Chrome Bridge · {{count}} active CDP tab(s)",
+      "connected": "Chrome Bridge 接続済み",
+      "needsAttention": "Chrome Bridge · {{count}} 件の確認待ち",
+      "offline": "Chrome Bridge（未接続）",
+      "pillAttention": "Chrome · {{count}}",
+      "pillCdp": "Chrome · {{count}} CDP",
+      "pillConnected": "Chrome"
+    }
   }
 }
