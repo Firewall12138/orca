@@ -26,6 +26,7 @@ import {
 } from './chrome-bridge-paths'
 import { readChromeBridgePolicy, writeChromeBridgePolicy } from './chrome-bridge-policy-store'
 import { callChromeBridgeHost } from './chrome-bridge-uds-client'
+import { resolveChromeBridgeNodeRuntime } from './chrome-bridge-node-runtime'
 
 type HostPingResult = {
   ok: boolean
@@ -119,6 +120,7 @@ export async function getChromeBridgeStatus(): Promise<ChromeBridgeStatus> {
     extensionDir: paths.extensionDir,
     extensionId: CHROME_BRIDGE_EXTENSION_ID,
     replMcpPath: paths.replMcpPath,
+    mcpRuntime: resolveChromeBridgeNodeRuntime(),
     rustBinaryBuilt,
     activeEngine: connected ? activeEngine : rustBinaryBuilt ? 'rust' : 'node-fallback',
     connected,
@@ -147,11 +149,13 @@ export async function installChromeBridgeNativeHost(): Promise<ChromeBridgeStatu
     throw new Error('Chrome Bridge is not built; run pnpm build:chrome-bridge')
   }
   const rustHost = quotePosixShell(paths.rustHostPath)
+  const runtime = resolveChromeBridgeNodeRuntime()
+  const runAsNode = runtime.env.ELECTRON_RUN_AS_NODE === '1' ? 'ELECTRON_RUN_AS_NODE=1 ' : ''
   const script = [
     '#!/bin/sh',
     'export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"',
     `if [ -x ${rustHost} ]; then exec ${rustHost} "$@"; fi`,
-    `exec node ${quotePosixShell(paths.fallbackHostPath)} "$@"`,
+    `${runAsNode}exec ${quotePosixShell(runtime.command)} ${quotePosixShell(paths.fallbackHostPath)} "$@"`,
     ''
   ].join('\n')
   await fs.writeFile(paths.launcherPath, script, { encoding: 'utf8', mode: 0o755 })

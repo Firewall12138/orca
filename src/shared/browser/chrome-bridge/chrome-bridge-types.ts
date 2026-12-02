@@ -113,6 +113,7 @@ export type ChromeBridgeStatus = {
   extensionDir: string
   extensionId: string
   replMcpPath: string
+  mcpRuntime: { command: string; env: Record<string, string> }
   rustBinaryBuilt: boolean
   activeEngine: ChromeBridgeHostEngine
   connected: boolean

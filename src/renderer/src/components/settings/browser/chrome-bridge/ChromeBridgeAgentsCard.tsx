@@ -11,6 +11,7 @@ import { useTranslate } from '@/i18n/use-translate'
 type ChromeBridgeAgentsCardProps = {
   agents: ChromeBridgeAgentIntegration[]
   replMcpPath: string
+  mcpRuntime: { command: string; env: Record<string, string> }
   busyAgentId: ChromeBridgeAgentTargetId | null
   onToggleAgent: (agentId: ChromeBridgeAgentTargetId, enabled: boolean) => void
 }
@@ -18,6 +19,7 @@ type ChromeBridgeAgentsCardProps = {
 export function ChromeBridgeAgentsCard({
   agents,
   replMcpPath,
+  mcpRuntime,
   busyAgentId,
   onToggleAgent
 }: ChromeBridgeAgentsCardProps): React.JSX.Element {
@@ -28,8 +30,9 @@ export function ChromeBridgeAgentsCard({
       {
         mcpServers: {
           'orca-chrome-bridge': {
-            command: 'node',
-            args: [replMcpPath]
+            command: mcpRuntime.command,
+            args: [replMcpPath],
+            ...(Object.keys(mcpRuntime.env).length > 0 ? { env: mcpRuntime.env } : {})
           }
         }
       },

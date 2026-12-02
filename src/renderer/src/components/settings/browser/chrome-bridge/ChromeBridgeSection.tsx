@@ -284,6 +284,7 @@ export function ChromeBridgeSection({
           <ChromeBridgeAgentsCard
             agents={status.agents}
             replMcpPath={status.replMcpPath}
+            mcpRuntime={status.mcpRuntime}
             busyAgentId={busyAgentId}
             onToggleAgent={(agentId, enabled) => void handleToggleAgent(agentId, enabled)}
           />

@@ -7,6 +7,7 @@ import {
   type ChromeBridgeAgentTargetId
 } from '../../../shared/browser/chrome-bridge/chrome-bridge-types'
 import { fileExists } from './chrome-bridge-paths'
+import { resolveChromeBridgeNodeRuntime } from './chrome-bridge-node-runtime'
 
 type AgentTargetSpec = {
   id: ChromeBridgeAgentTargetId
@@ -92,7 +93,7 @@ export async function syncChromeBridgeAgentMcp(
   }
 
   await fs.mkdir(path.dirname(spec.configPath), { recursive: true })
-  const nodeCommand = process.env.ORCA_NODE_PATH || 'node'
+  const runtime = resolveChromeBridgeNodeRuntime()
 
   if (spec.kind === 'json') {
     let parsed: { mcpServers?: Record<string, unknown> } = {}
@@ -103,8 +104,9 @@ export async function syncChromeBridgeAgentMcp(
     const servers = { ...parsed.mcpServers }
     if (enabled) {
       servers[CHROME_BRIDGE_MCP_SERVER_NAME] = {
-        command: nodeCommand,
-        args: [replMcpPath]
+        command: runtime.command,
+        args: [replMcpPath],
+        ...(Object.keys(runtime.env).length > 0 ? { env: runtime.env } : {})
       }
     } else {
       delete servers[CHROME_BRIDGE_MCP_SERVER_NAME]
@@ -127,13 +129,20 @@ export async function syncChromeBridgeAgentMcp(
     return
   }
 
-  const escapedCmd = JSON.stringify(nodeCommand)
+  const escapedCmd = JSON.stringify(runtime.command)
   const escapedArg = JSON.stringify(replMcpPath)
   const block = [
     '',
     TOML_SECTION_HEADER,
     `command = ${escapedCmd}`,
     `args = [${escapedArg}]`,
+    ...(Object.keys(runtime.env).length > 0
+      ? [
+          `env = { ${Object.entries(runtime.env)
+            .map(([key, value]) => `${key} = ${JSON.stringify(value)}`)
+            .join(', ')} }`
+        ]
+      : []),
     ''
   ].join('\n')
   await fs.writeFile(spec.configPath, `${stripped}\n${block}`, 'utf8')

@@ -12,6 +12,7 @@ function unsupportedStatus(): ChromeBridgeStatus {
     extensionDir: '',
     extensionId: CHROME_BRIDGE_EXTENSION_ID,
     replMcpPath: '',
+    mcpRuntime: { command: '', env: {} },
     rustBinaryBuilt: false,
     activeEngine: 'none',
     connected: false,
