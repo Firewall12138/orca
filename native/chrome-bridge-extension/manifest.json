@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Orca Chrome Bridge",
+  "version": "0.1.0",
+  "description": "High-performance background browser automation bridge for Orca agents with dual-lane scripting and CDP control.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAne23Ifbf6zowAayZslkecc8SXH73AkwebfED9es6E9FPDhpkdkKBC472odg4AFt2OH1H/ycXvDGKErcdJHXoegX8rQoQ3tXREg3jFp3GToI1bpPgzD9HZ+D1adgnQiP5mZZNZGPXKB+010Odu0UR50AwY0YJA8pk4d3kStXBCNsJkeUSdqRPWkNgDA7EgCkkxOs4dXneD1bfEO/QNdv3n01MRXlLkA6dDvqUjLipeAS9MV/TA/JrTsQJTHWXtaJJKiAl2f4weFiNCkWxuVxl/fgFcruf+x8bIc2XMhBBt+zQB3AHZJbLDw6+AA3gxV6/oZtb6GpvA6d3V6sOswRkywIDAQAB",
+  "permissions": [
+    "alarms",
+    "debugger",
+    "downloads",
+    "nativeMessaging",
+    "offscreen",
+    "scripting",
+    "storage",
+    "tabGroups",
+    "tabs"
+  ],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Orca Chrome Bridge",
+    "default_popup": "popup.html"
+  }
+}

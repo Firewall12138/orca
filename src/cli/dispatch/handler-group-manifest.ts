@@ -2,6 +2,7 @@ import type { CommandHandler } from './dispatch'
 import { AUTH_HANDLER_GROUP } from '../accounts/auth-handler-group'
 import { BOT_HANDLER_GROUPS } from '../bots/bot-handler-groups'
 import { BROWSER_HANDLER_GROUPS } from '../browser/browser-handler-groups'
+import { CHROME_BRIDGE_HANDLER_GROUP } from '../chrome/chrome-handler-group'
 import { JIRA_HANDLER_GROUP } from '../jira/jira-handler-group'
 import { LINEAR_HANDLER_GROUP } from '../linear/linear-handler-group'
 import { REFERENCE_HANDLER_GROUP } from '../references/reference-handler-group'
@@ -284,5 +285,6 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     name: 'ports',
     keys: ['ports'],
     load: async () => (await import('../workspace-ports/ports.js')).PORTS_HANDLERS
-  }
+  },
+  CHROME_BRIDGE_HANDLER_GROUP
 ]

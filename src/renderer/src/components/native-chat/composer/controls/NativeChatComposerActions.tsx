@@ -22,7 +22,9 @@ import { NativeChatComposerPermissionPicker } from '../../session/options/contro
 import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
+import { NativeChatChromeTabButton } from './NativeChatChromeTabButton'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
+import type { ChromeBridgeTabInfo } from '../../../../../../shared/browser/chrome-bridge/chrome-bridge-types'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
 import type { NativeChatContextUsageSummary } from '../../../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { NativeChatOptionPickerRequest } from '../../session/options/controls/native-chat-option-picker-request'
@@ -47,6 +49,7 @@ export type NativeChatComposerActionsProps = {
   isDictating: boolean
   isDictationHoldMode: boolean
   onAttach: () => void
+  onSelectChromeTab?: (tab: ChromeBridgeTabInfo) => void
   onDictationToggle: () => void
   onDictationHoldStart: () => void
   onDictationHoldEnd: () => void
@@ -84,6 +87,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   isDictating,
   isDictationHoldMode,
   onAttach,
+  onSelectChromeTab,
   onDictationToggle,
   onDictationHoldStart,
   onDictationHoldEnd,
@@ -197,6 +201,20 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
 
   const left: NativeChatComposerControl[] = [
     { id: 'attach', priority: 6, content: attach },
+    ...(onSelectChromeTab
+      ? [
+          {
+            id: 'chrome-tab',
+            priority: 5,
+            content: (
+              <NativeChatChromeTabButton
+                disabled={attachDisabled}
+                onSelectTab={onSelectChromeTab}
+              />
+            )
+          }
+        ]
+      : []),
     ...(roomReplies ? [{ id: 'room-replies', priority: 6, content: roomReplies }] : []),
     {
       id: 'permissions',

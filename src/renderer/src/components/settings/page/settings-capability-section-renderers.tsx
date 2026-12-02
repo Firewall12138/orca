@@ -4,6 +4,7 @@ import { getProviderAccountsOwnerKey } from '@/runtime/provider-accounts/observa
 import { AgentsPane } from '../agents/AgentsPane'
 import { AgentDefaultSurfaceSection } from '../agents/surfaces/AgentDefaultSurfaceSection'
 import { ComputerUsePane } from '../computer-use/ComputerUsePane'
+import { ChromeBridgeSection } from '../browser/chrome-bridge/ChromeBridgeSection'
 import { LinearAgentSkillPane } from '../skills/linear/LinearAgentSkillPane'
 import { OrchestrationPane } from '../orchestration/OrchestrationPane'
 import { VoicePane } from '../voice/VoicePane'
@@ -205,6 +206,18 @@ export function renderDesktopCapabilitySettingsSections(
         searchEntries={navigation.getSectionSearchEntries('computer-use')}
       >
         {view.isSectionMounted('computer-use') ? <ComputerUsePane /> : null}
+      </SettingsSection>
+
+      <SettingsSection
+        id="chrome-bridge"
+        title={t('settings.browser.chromeBridge.navTitle', 'Chrome Bridge')}
+        description={t(
+          'settings.browser.chromeBridge.navDescription',
+          'Control your logged-in Chrome tabs in the background with dual-lane scripting and CDP.'
+        )}
+        searchEntries={navigation.getSectionSearchEntries('chrome-bridge')}
+      >
+        {view.isSectionMounted('chrome-bridge') ? <ChromeBridgeSection standalone /> : null}
       </SettingsSection>
 
       <SettingsSection

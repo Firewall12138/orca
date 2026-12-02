@@ -486,6 +486,76 @@
       },
       "sessionHost": {
         "sshDetail": "此 SSH 主机的页面会在这台电脑上打开"
+      },
+      "chromeBridge": {
+        "activeTab": "当前",
+        "addRule": "添加",
+        "agentConfigured": "已接入",
+        "agentDetected": "已检测到",
+        "agentDisabled": "已从该智能体移除 Chrome Bridge MCP",
+        "agentEnabled": "已为该智能体接入 Chrome Bridge MCP",
+        "agentNotFound": "未检测到",
+        "agentsDescription": "将 Cursor、Codex 与 Trae CLI 一键接入共享的 Chrome 桥接持久 REPL（4 个精简工具、跨轮句柄、AX 增量 Diff）。",
+        "agentsHeading": "智能体持久 REPL MCP 接入",
+        "claim": "认领",
+        "connect": "一键接入",
+        "copiedExtensionsUrl": "已复制 chrome://extensions",
+        "copyFailed": "复制到剪贴板失败",
+        "copyMcpJson": "复制 MCP JSON",
+        "defaultAllow": "默认策略：允许",
+        "defaultConfirm": "默认策略：写操作确认",
+        "defaultDeny": "默认策略：禁止",
+        "detach": "断开",
+        "disconnect": "移除",
+        "domainPolicyDesc": "零延迟本地安全策略（无云端外发检测）。支持通配符，例如 *.example.com 或 *.example.org。",
+        "domainPolicyHeading": "本地域名安全门禁",
+        "engineNode": "Node 回退引擎",
+        "engineRust": "Rust 原生引擎",
+        "extensionIdLabel": "固定扩展 ID：{{id}}",
+        "fallbackNote": "当前使用 Node 回退宿主。安装 Rust 并运行 build-chrome-bridge.mjs 即可启用 Rust 原生高速宿主。",
+        "focus": "聚焦",
+        "hostInstalled": "已安装 Chrome 桥接原生宿主，请在 chrome://extensions 中加载扩展。",
+        "idleDetachDesc": "空闲超时后自动释放 chrome.debugger，隐藏浏览器顶部的调试黄条。",
+        "idleDetachLabel": "调试器空闲自动断开超时",
+        "installHost": "安装原生宿主",
+        "kw": {
+          "background": "后台点击 隐形鼠标",
+          "bridge": "chrome 桥接 外部浏览器",
+          "cdp": "cdp 调试",
+          "cursor": "虚拟光标 接管",
+          "extension": "chrome 扩展 插件",
+          "mcp": "mcp",
+          "policy": "域名策略 安全门禁",
+          "repl": "repl 脚本"
+        },
+        "lightLaneDesc": "优先通过 chrome.scripting 读取页面无障碍快照，保持无调试黄条、零打扰。",
+        "lightLaneLabel": "零黄条轻读通道",
+        "liveControlDescription": "将任意已登录标签页认领到 Orca 分组、手动断开 CDP 隐藏黄条，或一键急停所有自动化操作。",
+        "liveControlHeading": "实时 Chrome 标签页控制",
+        "loadError": "无法加载 Chrome 桥接状态",
+        "mcpCopied": "已复制持久 REPL MCP 配置",
+        "navDescription": "后台无感操控你已登录的外部 Chrome 标签页，支持双模脚本与 CDP。",
+        "navTitle": "Chrome 桥接",
+        "openExtensionDir": "打开扩展目录",
+        "openedExtensionDir": "已打开扩展目录。请在 chrome://extensions 开启开发者模式并点击「加载已解压的扩展程序」。",
+        "policyAllow": "允许",
+        "policyConfirmWrite": "写操作确认",
+        "policyDeny": "禁止",
+        "refresh": "刷新",
+        "reinstallHost": "重装宿主",
+        "rustReady": "Rust 原生宿主已就绪，提供亚毫秒级 AX 增量 Diff 与自适应 JPEG 缩放。",
+        "searchDescription": "后台无感操控已登录 Chrome 标签页，内置零黄条轻读、CDP 隐形点击、持久 JS REPL MCP 与本地域名安全门禁。",
+        "searchTitle": "Chrome 桥接（外部浏览器）",
+        "sectionDescription": "通过双模脚本注入、后台 CDP 隐形输入、AX 增量 Diff 与持久 JS REPL MCP 高速操控已登录的 Chrome 标签页。",
+        "sectionTitle": "外部 Chrome 桥接",
+        "statusConnected": "Chrome 扩展已连接",
+        "statusNotInstalled": "原生宿主未安装",
+        "statusWaiting": "原生宿主已安装 — 等待 Chrome 扩展连接",
+        "stopAll": "全部急停",
+        "tabSummary": "{{tabs}} 个标签页 · {{attached}} 个 CDP",
+        "virtualCursorDesc": "在网页内显示弹簧虚拟光标与一键「接管控制」按钮；点击与截图前自动隐藏，不干扰操作。",
+        "virtualCursorLabel": "弹簧虚拟光标与接管浮条",
+        "waitingForExtension": "请在 Chrome 中加载已解压扩展并保持至少一个 Chrome 窗口打开，即可查看实时标签页。"
       }
     },
     "agents": {
@@ -22068,7 +22138,15 @@
       "htmlView": "HTML 视图",
       "htmlViewCode": "代码",
       "htmlViewPreview": "预览",
-      "htmlViewPreviewWaiting": "此代码块完成后即可预览"
+      "htmlViewPreviewWaiting": "此代码块完成后即可预览",
+      "chromeTab": {
+        "buttonLabel": "引用 Chrome 标签页",
+        "disconnected": "Chrome 桥接尚未连接。请打开 Chrome Bridge 设置连接你的 Chrome 扩展。",
+        "empty": "没有匹配的 Chrome 标签页。",
+        "loading": "正在加载 Chrome 标签页…",
+        "pickerTitle": "引用外部 Chrome 标签页",
+        "searchPlaceholder": "搜索 Chrome 标签页标题或网址…"
+      }
     },
     "tab": {
       "bar": {
@@ -31180,5 +31258,52 @@
     "itemNeedsYou": "需要你",
     "accessContextExpires": "访问请求 · {{source}} · {{left}} 后过期",
     "toDo": "待办"
+  },
+  "chromeBridge": {
+    "unknownDomain": "未知域名",
+    "tabNumber": "标签页 #{{id}}",
+    "durationMs": "{{duration}} 毫秒",
+    "approval": {
+      "action": "操作",
+      "allowOnce": "允许本次",
+      "deny": "拒绝",
+      "description": "智能体请求在受保护域名上执行浏览器写入操作。",
+      "domain": "域名",
+      "title": "审批浏览器写入操作",
+      "trustDomain": "信任该域名"
+    },
+    "handoff": {
+      "cancel": "取消",
+      "description": "请在 Chrome 中完成手动步骤（如登录或验证码），然后交还给智能体继续执行。",
+      "focusChrome": "切到 Chrome",
+      "resume": "交还给智能体",
+      "title": "需要人工接管浏览器"
+    },
+    "popover": {
+      "claimTab": "认领标签页",
+      "copyTabRef": "复制标签页引用",
+      "detachTab": "断开调试器",
+      "focusTab": "聚焦标签页",
+      "notConnectedHelp": "Chrome 扩展尚未连接。请打开 Chrome Bridge 设置安装或刷新扩展。",
+      "offline": "未连接",
+      "openSettings": "打开 Chrome Bridge 设置",
+      "refresh": "刷新",
+      "settings": "设置",
+      "stopAll": "全部急停",
+      "tabRefCopied": "已复制 Chrome 标签页引用",
+      "tabsHeader": "Chrome 标签页（{{count}}）",
+      "timelineEmpty": "暂未记录浏览器操作。",
+      "timelineHeader": "实时动作时间线",
+      "title": "Chrome 桥接"
+    },
+    "titlebar": {
+      "activeCdp": "Chrome 桥接 · {{count}} 个活跃 CDP 标签页",
+      "connected": "Chrome 桥接已连接",
+      "needsAttention": "Chrome 桥接 · {{count}} 项待你处理",
+      "offline": "Chrome 桥接（未连接）",
+      "pillAttention": "Chrome · 待处理 {{count}}",
+      "pillCdp": "Chrome · {{count}} CDP",
+      "pillConnected": "Chrome"
+    }
   }
 }

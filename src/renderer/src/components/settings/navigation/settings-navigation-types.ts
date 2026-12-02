@@ -33,6 +33,7 @@ const SETTINGS_NAV_TARGETS = [
   'quick-commands',
   'notifications',
   'computer-use',
+  'chrome-bridge',
   'developer-permissions',
   'privacy',
   'advanced',

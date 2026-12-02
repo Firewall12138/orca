@@ -359,6 +359,7 @@ module.exports = {
     '!resources/onboarding/feature-wall/**',
     '!resources/skills/**',
     '!resources/native-chat-visuals/**',
+    '!resources/chrome-bridge/**',
     // extraResources already ships plugin bytes; exclude source duplicates.
     '!resources/plugins/launch/**',
     // extraResources/afterPack copy pruned runtime deps to resources/node_modules; exclude node_modules from app.asar so CI does not duplicate unpruned deps.
@@ -503,6 +504,17 @@ module.exports = {
         : join(context.appOutDir, 'resources')
     if (!existsSync(resourcesDir)) {
       throw new Error(`Missing packaged resources directory: ${resourcesDir}`)
+    }
+    if (context.electronPlatformName !== 'win32') {
+      // Chrome runs these directly; never copy a stale host from a developer checkout.
+      const { buildChromeBridge } = await import('./scripts/native-build/build-chrome-bridge.mjs')
+      await buildChromeBridge({
+        output: join(resourcesDir, 'chrome-bridge'),
+        rust:
+          context.electronPlatformName === 'darwin' &&
+          process.platform === 'darwin' &&
+          normalizeElectronArchitecture(context.arch) === process.arch
+      })
     }
     // FpmTarget replaces this with deb/rpm while building those artifacts from the shared app tree.
     if (context.electronPlatformName === 'linux') {

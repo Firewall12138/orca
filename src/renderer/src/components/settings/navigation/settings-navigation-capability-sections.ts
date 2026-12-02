@@ -2,6 +2,7 @@ import { LinearIcon } from '@/components/icons/LinearIcon'
 import { getAccountsPaneSearchEntries } from '@/components/settings/accounts/accounts-search'
 import { getAgentsPaneSearchEntries } from '@/components/settings/agents/agents-search'
 import { getComputerUsePaneSearchEntries } from '@/components/settings/computer-use/computer-use-search'
+import { getChromeBridgeSearchEntries } from '@/components/settings/browser/chrome-bridge/chrome-bridge-search'
 import { getGeneralPaneSearchEntries } from '@/components/settings/general/general-search'
 import { getIntegrationsPaneSearchEntries } from '@/components/settings/integrations/integrations-search'
 import { getLinearAgentSkillPaneSearchEntries } from '@/components/settings/skills/linear/linear-agent-skill-search'
@@ -20,6 +21,7 @@ import {
   Bot,
   BrushCleaning,
   CircleUserRound,
+  Globe,
   Mic,
   MousePointerClick,
   Network,
@@ -128,6 +130,21 @@ export function buildCapabilitySettingsSections(
             searchEntries: getComputerUsePaneSearchEntries(),
             group: 'capabilities'
           },
+          ...(!isLocalWindowsHost
+            ? [
+                {
+                  id: 'chrome-bridge' as const,
+                  title: t('settings.browser.chromeBridge.navTitle', 'Chrome Bridge'),
+                  description: t(
+                    'settings.browser.chromeBridge.navDescription',
+                    'Control your logged-in Chrome tabs in the background with dual-lane scripting and CDP.'
+                  ),
+                  icon: Globe,
+                  searchEntries: getChromeBridgeSearchEntries(),
+                  group: 'capabilities' as const
+                }
+              ]
+            : []),
           {
             id: 'voice',
             title: t('auto.hooks.useSettingsNavigationMetadata.6a50cdcd7c', 'Voice'),
