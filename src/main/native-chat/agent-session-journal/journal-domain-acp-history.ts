@@ -38,6 +38,8 @@ export type JournalAcpHistory = {
   /** The chat's own lifecycle rows in the provider session's turn namespace. */
   turns: { itemId: string; userItemId: string | null }[]
   natives: (AcpNativeTurn & { ordinal: number })[]
+  /** The latest visible turn or context-clear marker in the epoch (populated on the first page). */
+  latestTurnItemId: string | null
   /** Whether any row was adopted from the provider session. */
   adopted: boolean
   adoptedUsers?: [messageId: string, sequence: number][]
@@ -211,9 +213,19 @@ export function readJournalDomainAcpHistory(
       }
     }
   }
+  const latestTurn = read.after
+    ? null
+    : db
+        .prepare(
+          `SELECT item_id FROM journal_items INDEXED BY journal_items_turn_marker
+           WHERE session_id=? AND epoch=? AND hidden=0 AND turn_marker=1
+           ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT 1`
+        )
+        .get(...prefix)
   return {
     turns,
     natives,
+    latestTurnItemId: latestTurn ? String(latestTurn.item_id) : null,
     adopted,
     ...(adoptedUsers.length ? { adoptedUsers } : {}),
     next: scanned === TURNS_PAGE ? last : null
@@ -251,7 +263,7 @@ export function readJournalDomainAcpHistoryItems(
   const canonicalOf = journalCanonicalItemId(db, prefix)
   const payload =
     db.prepare(`SELECT ${boundedStoredJsonSql('payload_json', 'payload_json', { shortenColumn: 'payload_json' })},
-    output_blob FROM journal_items WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0`)
+    output_blob, item_owner_json FROM journal_items WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0`)
   const items: AgentJournalRenderItem[] = []
   const canonical: JournalAcpHistoryItems['canonical'] = []
   let used = 0
@@ -260,7 +272,8 @@ export function readJournalDomainAcpHistoryItems(
     if (row) {
       const { bytes, item } = measureJournalStoredRow(db, prefix, {
         payload_json: boundedStoredJson(row, 'payload_json'),
-        output_blob: row.output_blob
+        output_blob: row.output_blob,
+        item_owner_json: row.item_owner_json
       })
       if (items.length > 0 && used + bytes > ITEMS_BY_KIND_PAGE_JSON_BUDGET) {
         break

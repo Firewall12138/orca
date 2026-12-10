@@ -3,16 +3,21 @@ import {
   parseAgentJournalItemKey
 } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { JournalLifecycleIdentityMutationInput } from '../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import { isHistoricalProviderTimelineItem } from '../../native-chat/agent-session-timeline/provider-timeline-history'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import {
-  HISTORY_CATCH_UP_MAX_BYTES,
   continuedOutsideRecordId,
-  createHistoryCatchUpBatch,
-  runHistoryCatchUp
+  runHistoryCatchUp,
+  type HistoryCatchUpBatchEntry
 } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
+import {
+  HISTORY_CATCH_UP_MAX_IMPORT_BYTES,
+  createHistoryCatchUpBatches
+} from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import { acpNativeFollowupItems } from './acp-history-native-followups'
 import {
   acpHistoryTurns,
   type AcpIdentifiedHistoryTurn,
@@ -76,7 +81,6 @@ export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<
         check,
         baseline.covered
       )
-      const batch = createHistoryCatchUpBatch()
       const recovered = new Map<string, AcpHistoryItem[]>()
       for (const { source, items, legacyMessageKeys } of candidates) {
         const index = matched.get(source.turn)
@@ -95,13 +99,25 @@ export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<
             }))
         )
       }
-      // The rows written name the import, so a later open's additions settle under their own id.
-      const written: string[] = []
-      // Only rows a plan may write need saved bodies: dividers, and turns no copy covers yet.
+      const planned = candidates.map((candidate) => {
+        check()
+        const coverage = kind.get(candidate.source.turn)
+        if (coverage === 'adopted') {
+          return { ...candidate, items: [] }
+        }
+        if (coverage === 'native') {
+          return {
+            ...candidate,
+            items: acpNativeFollowupItems(input, candidate, baseline.journal, check)
+          }
+        }
+        return candidate
+      })
+      const sourceItemsByTurn = new Map(candidates.map(({ source, items }) => [source.turn, items]))
       const { read, canonical } = await readAcpHistoryBodies(
         history,
         baseline,
-        candidates.flatMap(({ source, items, legacyMessageKeys, nativeMessageKeys }) => [
+        planned.flatMap(({ source, items, legacyMessageKeys, nativeMessageKeys }) => [
           acpHistoryDividerKey(input, source.turn),
           ...(recovered.get(source.turn) ?? []).flatMap((item) => {
             const key = agentJournalItemKey(item.identity)
@@ -110,11 +126,11 @@ export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<
             return [key, ...(nativeKey ? [nativeKey] : []), ...(legacyKey ? [legacyKey] : [])]
           }),
           ...(replacedHistorical.has(source.turn)
-            ? items.map((item) => agentJournalItemKey(item.identity))
+            ? (sourceItemsByTurn.get(source.turn) ?? []).map((item) =>
+                agentJournalItemKey(item.identity)
+              )
             : []),
-          ...(kind.get(source.turn) === 'native' || kind.get(source.turn) === 'adopted'
-            ? []
-            : items.map((item) => agentJournalItemKey(item.identity)))
+          ...items.map((item) => agentJournalItemKey(item.identity))
         ])
       )
       const desired = new Map<
@@ -140,14 +156,14 @@ export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<
             : mutation
         const bytes = Buffer.byteLength(JSON.stringify(final), 'utf8')
         retainedBytes += bytes - (previous?.bytes ?? 0)
-        if (retainedBytes > HISTORY_CATCH_UP_MAX_BYTES) {
+        if (retainedBytes > HISTORY_CATCH_UP_MAX_IMPORT_BYTES) {
           throw new Error('too-large')
         }
         desired.set(key, { mutation: final, saved: previous?.saved ?? read(key), bytes })
       }
-      for (const { source, items, legacyMessageKeys, nativeMessageKeys } of candidates) {
-        check()
+      for (const { source, items, legacyMessageKeys, nativeMessageKeys } of planned) {
         const coverage = kind.get(source.turn)
+        check()
         const dividerIdentity = {
           provider: 'legacy',
           agent: input.agent,
@@ -161,7 +177,7 @@ export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<
         }
         if (coverage === 'native') {
           if (replacedHistorical.has(source.turn)) {
-            for (const item of items) {
+            for (const item of sourceItemsByTurn.get(source.turn) ?? []) {
               if (
                 item.body.kind === 'turn' ||
                 (item.body.kind === 'message' && item.body.role === 'user')
@@ -218,9 +234,8 @@ export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<
             }
             compose(mutation)
           }
-          continue
         }
-        if (coverage === 'adopted') {
+        if (items.length === 0) {
           continue
         }
         for (const mutation of items) {
@@ -238,31 +253,64 @@ export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<
         }
         await yieldTurn()
       }
+      const writes: { key: string; entry: HistoryCatchUpBatchEntry }[] = []
+      let checked = 0
       for (const [key, { mutation, saved }] of desired) {
         check()
         if (mutation.kind === 'tombstone') {
           if (saved) {
-            batch.expectItem(key, { canonicalItemId: key, revision: saved.revision })
-            batch.push(mutation)
-            written.push(key)
+            writes.push({
+              key,
+              entry: { mutation, expected: { canonicalItemId: key, revision: saved.revision } }
+            })
           }
         } else if (!saved) {
-          batch.push(mutation)
-          written.push(key)
+          writes.push({ key, entry: { mutation } })
         } else if (
           JSON.stringify(saved.body) !== JSON.stringify(mutation.body) ||
           JSON.stringify(saved.turnScope) !== JSON.stringify(mutation.turnScope)
         ) {
-          batch.revise(mutation, { canonicalItemId: key, revision: saved.revision })
-          written.push(key)
+          writes.push({
+            key,
+            entry: { mutation, expected: { canonicalItemId: key, revision: saved.revision } }
+          })
         }
-        await yieldTurn()
+        if (++checked % 256 === 0) {
+          await yieldTurn()
+        }
       }
-      return batch.size
-        ? batch.finish('acp-history-import', [
+      const batches = createHistoryCatchUpBatches(() => {})
+      for (let index = 0; index < writes.length; index++) {
+        check()
+        const current = writes[index]!
+        const next = writes[index + 1]
+        const turn =
+          current.entry.mutation.kind === 'item'
+            ? readAgentJournalTurn(current.entry.mutation.body)
+            : null
+        const pairNext =
+          turn !== null &&
+          next !== undefined &&
+          next.entry.mutation.kind === 'item' &&
+          (turn.userItemId === current.key
+            ? next.entry.mutation.turnScope.kind === 'turn' &&
+              next.entry.mutation.turnScope.turnItemId === current.key
+            : turn.userItemId === next.key)
+        if (pairNext) {
+          batches.pushGroup([current.entry, next.entry])
+          index++
+        } else if (current.entry.expected) {
+          batches.revise(current.entry.mutation, current.entry.expected)
+        } else {
+          batches.push(current.entry.mutation)
+        }
+        await batches.pause()
+      }
+      check()
+      return batches.size
+        ? await batches.finish('acp-history-import', [
             baseline.physicalCursor.epoch,
-            input.providerSessionId,
-            written
+            input.providerSessionId
           ])
         : null
     }

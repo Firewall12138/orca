@@ -3,6 +3,7 @@ import type { AgentModelCatalogReadParams } from '../../agent-model-catalog/agen
 import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
 import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
 import { finishedListingIds } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
+import { savedEffectiveEffort } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
 import { savedEffectiveServiceTier } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-tier'
 import {
   independentAgentModelCatalog,
@@ -124,7 +125,10 @@ export async function readStructuredAgentSessionOptionsAtRest(
     saved.model ??
     (catalog.origin === 'unknown' ? undefined : models.find((entry) => entry.isDefault)?.id)
   // Only saved effort is input; model recommendations remain catalog context.
-  const effort = saved.effort
+  const effort = savedEffectiveEffort({ model, effort: saved.effort }, record.provider, {
+    inventory: catalog,
+    listedModelIds
+  })
   const contextModel = models.find((row) => row.id === model)
   const contextSize =
     savedEffectiveContextSize(saved, models) ??

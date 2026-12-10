@@ -1,3 +1,4 @@
+import { acpErrorDataWords } from '../transport/acp-errors'
 import type { AcpAdvertisedEfforts, AcpDialect } from './acp-dialect'
 import type { ModelInfo } from '../generated/acp-protocol.generated'
 import { projectTraeHistoryFrame } from '../../trae/trae-history-projection'
@@ -8,13 +9,18 @@ import { isAcpUrlElicitation } from '../requests/acp-url-elicitation'
 
 const REASONING_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 
-function familyEfforts(family: string, models: readonly ModelInfo[]): AcpAdvertisedEfforts {
+function familyEfforts(models: readonly ModelInfo[]): ReadonlyMap<string, AcpAdvertisedEfforts> {
   const variants = new Set(models.map((model) => model.modelId))
-  return {
-    efforts: REASONING_LEVELS.filter((effort) => variants.has(`${family}/${effort}`)).map(
-      (effort) => ({ value: effort, label: effort })
-    )
-  }
+  return new Map(
+    models.map((model) => [
+      model.modelId,
+      {
+        efforts: REASONING_LEVELS.filter((effort) =>
+          variants.has(`${model.modelId}/${effort}`)
+        ).map((effort) => ({ value: effort, label: effort }))
+      }
+    ])
+  )
 }
 
 export const TRAE_ACP_DIALECT: AcpDialect = {
@@ -28,6 +34,14 @@ export const TRAE_ACP_DIALECT: AcpDialect = {
       ? traeFormElicitationPresentation(params)
       : undefined,
   turnScopedMessageIds: true,
+  promptBusy: (error) =>
+    error.message === 'an ACP prompt is already in progress' ||
+    acpErrorDataWords(error.data) === 'an ACP prompt is already in progress' ||
+    (error.code === -32003 &&
+      typeof error.data === 'object' &&
+      error.data !== null &&
+      'reason' in error.data &&
+      error.data.reason === 'session_busy'),
   sessionlessRequests: ['elicitation/create'],
   familyEfforts,
   historyProjection: projectTraeHistoryFrame,

@@ -4,6 +4,24 @@ import type { AcpStructuredSession } from './acp-structured-session-contract'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
 
+import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
+
+export type AcpResumePreparationInput = {
+  launch: ProviderProcessLaunch
+  prefixArgs: readonly string[]
+  sessionId: string
+  model?: string
+  effort?: string
+  dataDirectory: string
+  signal?: AbortSignal
+  assertCurrent: () => void
+}
+
+export type AcpClosedCheckpointInput = Pick<
+  AcpResumePreparationInput,
+  'launch' | 'dataDirectory' | 'sessionId'
+>
+
 export async function openAcpWithCheckpoint(
   connection: AcpStructuredConnection,
   params: Parameters<AcpStructuredConnection['start']>[0],
