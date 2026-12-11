@@ -35,6 +35,7 @@ function compactEngineLabel(agent: string, model: string, compact: boolean): str
 type SubtaskCardProps = {
   subtask: SubtaskItem
   externalWait?: ExternalWaitItem
+  dense?: boolean
   isMergeTarget?: boolean
   onSelect: (subtask: SubtaskItem) => void
   onOpenSession: (subtask: SubtaskItem) => void
@@ -48,6 +49,7 @@ type SubtaskCardProps = {
 export function SubtaskCard({
   subtask,
   externalWait,
+  dense = false,
   isMergeTarget = false,
   onSelect,
   onOpenSession,
@@ -90,7 +92,8 @@ export function SubtaskCard({
         onDropOnSubtask(subtask, event)
       }}
       className={cn(
-        'group relative flex cursor-pointer flex-col gap-1.5 rounded-lg border border-border/80 bg-card px-2.5 py-2 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+        'group relative flex cursor-pointer flex-col rounded-lg border border-border/80 bg-card text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+        dense ? 'gap-1 px-2 py-1.5' : 'gap-1.5 px-2.5 py-2',
         subtask.status === 'done' && 'opacity-70',
         isMergeTarget && 'border-ring bg-accent/60 ring-1 ring-ring'
       )}
@@ -99,7 +102,12 @@ export function SubtaskCard({
         <span className="shrink-0 font-mono text-3xs leading-4 text-muted-foreground tabular-nums">
           #{subtask.seq}
         </span>
-        <span className="line-clamp-2 min-w-0 flex-1 text-xs font-medium leading-4 text-foreground">
+        <span
+          className={cn(
+            'min-w-0 flex-1 text-xs font-medium leading-4 text-foreground',
+            dense ? 'line-clamp-1' : 'line-clamp-2'
+          )}
+        >
           {subtask.title}
         </span>
       </div>
@@ -111,7 +119,9 @@ export function SubtaskCard({
         <span className={cn('size-1.5 shrink-0 rounded-full', statusDotClass(subtask.status))} />
         {subtask.status === 'waiting' && subtask.queueOrder > 0 && !externalWait ? (
           <>
-            <span className="font-mono tabular-nums">排队 #{subtask.queueOrder}</span>
+            <span className="shrink-0 whitespace-nowrap font-mono tabular-nums">
+              排队 #{subtask.queueOrder}
+            </span>
             <button
               type="button"
               className="ml-auto inline-flex h-4 shrink-0 items-center gap-0.5 rounded border border-border bg-secondary px-1 text-3xs text-secondary-foreground transition-colors hover:bg-accent"

@@ -34,6 +34,8 @@ type BigTaskRowProps = {
   bigTask: BigTaskItem
   subtasks: readonly SubtaskItem[]
   externalWaitsBySubtaskId: ReadonlyMap<string, ExternalWaitItem>
+  dense?: boolean
+  hideDoneColumn?: boolean
   onRenameBigTask: (bigTaskId: string, title: string) => void
   onQuickAddSubtask: (bigTask: BigTaskItem) => void
   onSelectSubtask: (subtask: SubtaskItem) => void
@@ -56,6 +58,8 @@ export function BigTaskRow({
   bigTask,
   subtasks,
   externalWaitsBySubtaskId,
+  dense = false,
+  hideDoneColumn = false,
   onRenameBigTask,
   onQuickAddSubtask,
   onSelectSubtask,
@@ -71,6 +75,7 @@ export function BigTaskRow({
 }: BigTaskRowProps): React.JSX.Element {
   const [rowDropZone, setRowDropZone] = useState<'before' | 'merge' | 'after' | null>(null)
   const [hoveredCol, setHoveredCol] = useState<BoardColumnKey | null>(null)
+  const columns = hideDoneColumn ? BOARD_COLUMNS.filter((col) => col.key !== 'done') : BOARD_COLUMNS
 
   const seqBySubtaskId = new Map(subtasks.map((sub) => [sub.id, sub.seq]))
 
@@ -120,7 +125,11 @@ export function BigTaskRow({
         }
       }}
       className={cn(
-        'relative grid grid-cols-[204px_repeat(5,minmax(144px,1fr))] gap-2 rounded-xl border border-border/70 bg-muted/20 p-2 transition-colors',
+        'relative grid rounded-xl border border-border/70 bg-muted/20 transition-colors',
+        hideDoneColumn
+          ? 'grid-cols-[188px_repeat(4,minmax(124px,1fr))]'
+          : 'grid-cols-[188px_repeat(5,minmax(124px,1fr))]',
+        dense ? 'gap-1.5 p-1.5' : 'gap-2 p-2',
         rowDropZone === 'merge' && 'border-ring bg-accent/35 ring-1 ring-ring'
       )}
     >
@@ -141,7 +150,7 @@ export function BigTaskRow({
         onDropStagingOnBigTask={onDropStagingOnBigTask}
       />
 
-      {BOARD_COLUMNS.map((col) => {
+      {columns.map((col) => {
         const colSubtasks = subtasks
           .filter((item) => columnKeyForSubtask(item.status) === col.key)
           .sort((a, b) => a.queueOrder - b.queueOrder || b.updatedAt - a.updatedAt)
@@ -176,7 +185,8 @@ export function BigTaskRow({
               }
             }}
             className={cn(
-              'flex min-h-[84px] flex-col gap-1.5 rounded-lg border border-transparent bg-background/60 p-1.5 transition-colors',
+              'flex flex-col rounded-lg border border-transparent bg-background/60 transition-colors',
+              dense ? 'min-h-[68px] gap-1 p-1' : 'min-h-[84px] gap-1.5 p-1.5',
               hoveredCol === col.key && 'border-ring bg-accent/35'
             )}
           >
@@ -184,6 +194,7 @@ export function BigTaskRow({
               <SubtaskCard
                 key={subtask.id}
                 subtask={subtask}
+                dense={dense}
                 externalWait={externalWaitsBySubtaskId.get(subtask.id)}
                 onSelect={onSelectSubtask}
                 onOpenSession={onOpenSession}

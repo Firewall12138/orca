@@ -1,4 +1,8 @@
+import { RefreshCw } from 'lucide-react'
+import { useState } from 'react'
+import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
@@ -28,6 +32,8 @@ export function FeishuSettingsDialog({
   onClose,
   onCommitState
 }: FeishuSettingsDialogProps): React.JSX.Element {
+  const [syncingBots, setSyncingBots] = useState(false)
+
   const updateBotEngine = (botId: string, engine: EngineSelection) => {
     void onCommitState({
       ...state,
@@ -35,6 +41,22 @@ export function FeishuSettingsDialog({
         bot.id === botId ? { ...bot, defaultEngine: engine } : bot
       )
     })
+  }
+
+  const handleSyncVocaloidBots = async () => {
+    setSyncingBots(true)
+    try {
+      const res = await window.api.orchestrationBoard.provisionVocaloidBots(true)
+      if (res.errors.length > 0) {
+        toast.error(`同步部分失败：${res.errors.join('；')}`)
+        return
+      }
+      toast.success(
+        `已同步 8 位 Vocaloid 机器人（新建 ${res.created.length}，更新 ${res.updated.length}）`
+      )
+    } finally {
+      setSyncingBots(false)
+    }
   }
 
   return (
@@ -63,6 +85,21 @@ export function FeishuSettingsDialog({
           </TabsContent>
 
           <TabsContent value="roster" className="mt-3">
+            <div className="mb-2.5 flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/25 px-3 py-2 text-2xs text-muted-foreground">
+              <span>
+                一键补齐并写入全部 8 位 Vocaloid 系统机器人及其角色设定（保留 Miku 自定义头像）。
+              </span>
+              <Button
+                type="button"
+                variant="secondary"
+                size="xs"
+                disabled={syncingBots}
+                onClick={() => void handleSyncVocaloidBots()}
+              >
+                <RefreshCw className={syncingBots ? 'size-3 animate-spin' : 'size-3'} />
+                同步 8 位机器人
+              </Button>
+            </div>
             <div className="scrollbar-sleek flex max-h-[54vh] flex-col gap-2 overflow-y-auto pr-1">
               {state.vocaloidRoster.map((bot) => (
                 <div

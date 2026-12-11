@@ -1,6 +1,22 @@
-import { Archive, Clock, Inbox, Maximize2, Minimize2, Settings2, X } from 'lucide-react'
+import {
+  Archive,
+  Clock,
+  GripHorizontal,
+  Inbox,
+  Maximize2,
+  Minimize2,
+  PanelLeftClose,
+  PanelLeftOpen,
+  RotateCcw,
+  Settings2,
+  SlidersHorizontal,
+  X
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/class-names'
+import type { WorkbenchLayoutPrefs } from './use-workbench-floating-bounds'
 
 type OrchestrationWorkbenchHeaderProps = {
   viewMode: 'focus' | 'requirement'
@@ -11,6 +27,15 @@ type OrchestrationWorkbenchHeaderProps = {
   stagingCount: number
   feishuConnected: boolean
   maximized: boolean
+  layout: WorkbenchLayoutPrefs
+  onUpdateLayout: (patch: Partial<WorkbenchLayoutPrefs>) => void
+  onResetLayout: () => void
+  headerDragHandlers: {
+    onPointerDown: (event: React.PointerEvent<HTMLElement>) => void
+    onPointerMove: (event: React.PointerEvent<HTMLElement>) => void
+    onPointerUp: (event: React.PointerEvent<HTMLElement>) => void
+    onPointerCancel: (event: React.PointerEvent<HTMLElement>) => void
+  }
   onToggleMaximized: () => void
   onOpenWaits: () => void
   onOpenArchive: () => void
@@ -28,6 +53,10 @@ export function OrchestrationWorkbenchHeader({
   stagingCount,
   feishuConnected,
   maximized,
+  layout,
+  onUpdateLayout,
+  onResetLayout,
+  headerDragHandlers,
   onToggleMaximized,
   onOpenWaits,
   onOpenArchive,
@@ -36,8 +65,45 @@ export function OrchestrationWorkbenchHeader({
   onClose
 }: OrchestrationWorkbenchHeaderProps): React.JSX.Element {
   return (
-    <header className="flex h-10 shrink-0 items-center gap-2 border-b border-border bg-muted/25 px-3 select-none">
-      <div className="inline-flex items-center rounded-md border border-border bg-background p-0.5">
+    <header
+      {...headerDragHandlers}
+      onDoubleClick={(event) => {
+        if (
+          !(event.target instanceof Element) ||
+          !event.target.closest('button, input, [data-no-drag]')
+        ) {
+          onToggleMaximized()
+        }
+      }}
+      className={cn(
+        'flex h-10 shrink-0 items-center gap-2 border-b border-border bg-muted/25 px-3 select-none',
+        !maximized && 'cursor-grab active:cursor-grabbing'
+      )}
+    >
+      {!maximized ? (
+        <GripHorizontal className="size-3.5 shrink-0 text-muted-foreground/60" aria-hidden />
+      ) : null}
+
+      {viewMode === 'requirement' ? (
+        <Button
+          type="button"
+          variant="ghost-muted"
+          size="icon-xs"
+          aria-label={layout.railCollapsed ? '展开左侧需求栏' : '折叠左侧需求栏'}
+          onClick={() => onUpdateLayout({ railCollapsed: !layout.railCollapsed })}
+        >
+          {layout.railCollapsed ? (
+            <PanelLeftOpen className="size-3.5" />
+          ) : (
+            <PanelLeftClose className="size-3.5" />
+          )}
+        </Button>
+      ) : null}
+
+      <div
+        data-no-drag
+        className="inline-flex items-center rounded-md border border-border bg-background p-0.5"
+      >
         {(
           [
             ['requirement', '按需求'],
@@ -66,7 +132,56 @@ export function OrchestrationWorkbenchHeader({
         </span>
       ) : null}
 
-      <div className="ml-auto flex items-center gap-1">
+      <div data-no-drag className="ml-auto flex items-center gap-1">
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button type="button" variant="ghost-muted" size="xs">
+              <SlidersHorizontal className="size-3.5" />
+              视图
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-60">
+            <div className="flex flex-col gap-2.5 p-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-foreground">紧凑卡片密度</span>
+                <Switch
+                  checked={layout.dense}
+                  onCheckedChange={(dense) => onUpdateLayout({ dense })}
+                  aria-label="紧凑卡片密度"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-foreground">隐藏「已完成」列</span>
+                <Switch
+                  checked={layout.hideDoneColumn}
+                  onCheckedChange={(hideDoneColumn) => onUpdateLayout({ hideDoneColumn })}
+                  aria-label="隐藏已完成列"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-foreground">折叠左侧需求栏</span>
+                <Switch
+                  checked={layout.railCollapsed}
+                  onCheckedChange={(railCollapsed) => onUpdateLayout({ railCollapsed })}
+                  aria-label="折叠左侧需求栏"
+                />
+              </div>
+              <div className="border-t border-border pt-2">
+                <Button
+                  type="button"
+                  variant="ghost-muted"
+                  size="xs"
+                  className="w-full justify-start"
+                  onClick={onResetLayout}
+                >
+                  <RotateCcw className="size-3" />
+                  重置浮窗位置与布局
+                </Button>
+              </div>
+            </div>
+          </PopoverContent>
+        </Popover>
+
         <Button type="button" variant="ghost-muted" size="xs" onClick={onOpenWaits}>
           <Clock className="size-3.5" />
           等外部

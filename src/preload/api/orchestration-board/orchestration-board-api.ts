@@ -60,7 +60,15 @@ export type OrchestrationBoardApi = {
   }) => Promise<{ ok: boolean; error?: string }>
   setOutsideCapture: (enabled: boolean) => Promise<OrchestrationBoardState>
   setCaptureExpanded: (expanded: boolean) => Promise<void>
+  moveCaptureY: (deltaY: number) => Promise<void>
+  revealOutsideCapture: (expanded?: boolean) => Promise<void>
   openMainBoard: () => Promise<void>
+  provisionVocaloidBots: (overwriteSouls?: boolean) => Promise<{
+    created: string[]
+    updated: string[]
+    skipped: string[]
+    errors: string[]
+  }>
   getMemoryStatus: () => Promise<MemoryBackendRuntimeStatus>
   applyMemoryProfile: (input: {
     embeddingProfile: MemoryEmbeddingProfile

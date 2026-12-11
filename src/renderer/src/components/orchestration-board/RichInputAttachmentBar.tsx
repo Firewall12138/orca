@@ -14,21 +14,56 @@ function readFileAsDataUrl(file: File): Promise<string> {
   })
 }
 
+const MAX_INLINE_READ_BYTES = 12 * 1024 * 1024
+
+function resolveNativeFilePath(file: File): string | undefined {
+  try {
+    const fsApi = window.api?.fs
+    const getPath = fsApi && 'getPathForFile' in fsApi ? fsApi.getPathForFile : undefined
+    const resolved = getPath?.(file)?.trim()
+    return resolved || undefined
+  } catch {
+    return undefined
+  }
+}
+
 export async function ingestFilesToAttachments(
   files: FileList | File[]
 ): Promise<RichAttachment[]> {
   const list = [...files].slice(0, 6)
   const saved: RichAttachment[] = []
   for (const file of list) {
-    const dataUrl = await readFileAsDataUrl(file)
     const kind: 'image' | 'file' = file.type.startsWith('image/') ? 'image' : 'file'
-    const item = await window.api.orchestrationBoard.saveAttachment({
-      name: file.name || (kind === 'image' ? 'pasted-image.png' : 'attachment.bin'),
-      mimeType: file.type || 'application/octet-stream',
-      dataUrl,
-      kind
-    })
-    saved.push(item)
+    const nativePath = resolveNativeFilePath(file)
+    const fallbackName =
+      file.name ||
+      nativePath?.replace(/\/+$/, '').split('/').at(-1) ||
+      (kind === 'image' ? 'pasted-image.png' : 'attachment.bin')
+    if (file.size <= MAX_INLINE_READ_BYTES) {
+      try {
+        const dataUrl = await readFileAsDataUrl(file)
+        const item = await window.api.orchestrationBoard.saveAttachment({
+          name: fallbackName,
+          mimeType: file.type || 'application/octet-stream',
+          dataUrl,
+          kind
+        })
+        saved.push(nativePath && kind === 'file' ? { ...item, path: nativePath } : item)
+        continue
+      } catch {
+        // Finder folder or unreadable file: fall back to native OS path below.
+      }
+    }
+    if (nativePath) {
+      saved.push({
+        id: `att-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        kind,
+        name: fallbackName,
+        mimeType: file.type || 'application/octet-stream',
+        path: nativePath,
+        sizeBytes: file.size || undefined
+      })
+    }
   }
   return saved
 }

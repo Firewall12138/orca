@@ -235,7 +235,7 @@ export async function registerCoreHandlers(
     })
     registerUpdaterHandlers()
     registerLazySpeechHandlers(store, commitMessageAgentEnv)
-    registerOrchestrationBoardHandlers()
+    registerOrchestrationBoardHandlers(runtime)
     void hostsReady.catch((error: unknown) =>
       console.warn('[startup] Host initialization failed:', error)
     )

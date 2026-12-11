@@ -1,5 +1,5 @@
-import { Inbox, LayoutGrid, Minimize2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { GripHorizontal, Inbox, LayoutGrid, Minimize2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
@@ -13,6 +13,7 @@ export function OutsideCaptureApp(): React.JSX.Element {
   const [expanded, setExpanded] = useState(false)
   const [stagingCount, setStagingCount] = useState(0)
   const [dragOver, setDragOver] = useState(false)
+  const moveDragRef = useRef<{ pointerId: number; lastScreenY: number } | null>(null)
 
   useEffect(() => {
     document.documentElement.style.background = 'transparent'
@@ -68,12 +69,46 @@ export function OutsideCaptureApp(): React.JSX.Element {
     event.preventDefault()
     setDragOver(false)
     const files = event.dataTransfer.files
-    const plainText = event.dataTransfer.getData('text/plain')?.trim() ?? ''
+    const plainText =
+      event.dataTransfer.getData('text/plain')?.trim() ||
+      event.dataTransfer.getData('text/uri-list')?.trim() ||
+      ''
     const attachments = files && files.length > 0 ? await ingestFilesToAttachments(files) : []
     if (!plainText && attachments.length === 0) {
       return
     }
-    await pushCard({ text: plainText || `拖入 ${attachments.length} 个文件`, attachments }, false)
+    const summaryText =
+      plainText ||
+      attachments.map((att) => (att.path ? `${att.name} (${att.path})` : att.name)).join('\n')
+    await pushCard({ text: summaryText, attachments }, false)
+  }
+
+  const startVerticalMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) {
+      return
+    }
+    event.preventDefault()
+    moveDragRef.current = { pointerId: event.pointerId, lastScreenY: event.screenY }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  const moveVertical = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = moveDragRef.current
+    if (!drag || drag.pointerId !== event.pointerId) {
+      return
+    }
+    const deltaY = event.screenY - drag.lastScreenY
+    if (Math.abs(deltaY) < 2) {
+      return
+    }
+    drag.lastScreenY = event.screenY
+    void window.api.orchestrationBoard.moveCaptureY(deltaY)
+  }
+
+  const endVerticalMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (moveDragRef.current?.pointerId === event.pointerId) {
+      moveDragRef.current = null
+    }
   }
 
   if (!expanded) {
@@ -87,6 +122,17 @@ export function OutsideCaptureApp(): React.JSX.Element {
         onDrop={(event) => void handlePillDrop(event)}
         className="flex h-screen w-screen flex-col items-end justify-center gap-1.5 bg-transparent pr-0 select-none"
       >
+        <div
+          role="presentation"
+          title="上下拖动调整桌面浮窗高度"
+          onPointerDown={startVerticalMove}
+          onPointerMove={moveVertical}
+          onPointerUp={endVerticalMove}
+          onPointerCancel={endVerticalMove}
+          className="flex cursor-ns-resize items-center justify-center rounded-l-md border border-r-0 border-floating-border bg-card/90 px-2 py-0.5 text-muted-foreground shadow-floating hover:bg-accent hover:text-foreground"
+        >
+          <GripHorizontal className="size-3" />
+        </div>
         <button
           type="button"
           onClick={() => void window.api.orchestrationBoard.openMainBoard()}
@@ -114,21 +160,36 @@ export function OutsideCaptureApp(): React.JSX.Element {
             </span>
           ) : null}
         </button>
+        <Toaster />
       </div>
     )
   }
 
   return (
-    <div className="flex h-screen w-screen flex-col rounded-xl border border-floating-border bg-card p-3 text-card-foreground shadow-floating select-none">
+    <div
+      onDragOver={(event) => {
+        event.preventDefault()
+        setDragOver(true)
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(event) => void handlePillDrop(event)}
+      className={cn(
+        'flex h-screen w-screen flex-col rounded-xl border border-floating-border bg-card p-3 text-card-foreground shadow-floating select-none',
+        dragOver && 'border-ring ring-1 ring-ring'
+      )}
+    >
       <div
-        className="mb-2 flex items-center justify-between gap-2 text-2xs text-muted-foreground"
-        style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
+        onPointerDown={startVerticalMove}
+        onPointerMove={moveVertical}
+        onPointerUp={endVerticalMove}
+        onPointerCancel={endVerticalMove}
+        className="mb-2 flex cursor-ns-resize items-center justify-between gap-2 text-2xs text-muted-foreground"
       >
-        <span className="font-medium text-foreground">Orca 快速捕获</span>
-        <div
-          className="flex items-center gap-1"
-          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-        >
+        <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+          <GripHorizontal className="size-3.5 text-muted-foreground" />
+          Orca 桌面快速捕获
+        </span>
+        <div className="flex items-center gap-1" onPointerDown={(event) => event.stopPropagation()}>
           <Button
             type="button"
             variant="ghost-muted"

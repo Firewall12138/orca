@@ -23,7 +23,12 @@ export const orchestrationBoardApi = {
     ipcRenderer.invoke('orchestrationBoard:setOutsideCapture', enabled),
   setCaptureExpanded: (expanded) =>
     ipcRenderer.invoke('orchestrationBoard:setCaptureExpanded', expanded),
+  moveCaptureY: (deltaY) => ipcRenderer.invoke('orchestrationBoard:moveCaptureY', deltaY),
+  revealOutsideCapture: (expanded) =>
+    ipcRenderer.invoke('orchestrationBoard:revealOutsideCapture', expanded),
   openMainBoard: () => ipcRenderer.invoke('orchestrationBoard:openMainBoard'),
+  provisionVocaloidBots: (overwriteSouls) =>
+    ipcRenderer.invoke('orchestrationBoard:provisionVocaloidBots', overwriteSouls),
   getMemoryStatus: () => ipcRenderer.invoke('orchestrationBoard:getMemoryStatus'),
   applyMemoryProfile: (input) => ipcRenderer.invoke('orchestrationBoard:applyMemoryProfile', input),
   runAutoDream: (force) => ipcRenderer.invoke('orchestrationBoard:runAutoDream', force),

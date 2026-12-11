@@ -1,4 +1,4 @@
-import { Inbox, LayoutGrid, Send, Sparkles, X } from 'lucide-react'
+import { ExternalLink, Inbox, LayoutGrid, Send, Sparkles, X } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -179,13 +179,27 @@ export function GlobalInboxDock({
           }}
           onDispatchToMiku={onDispatchTextToMiku}
         />
-        <div className="mt-2 flex items-center justify-between text-3xs text-muted-foreground">
-          <span>切出 Orca 时仅显示上方纯净捕获框</span>
-          <Switch
-            checked={state.outsideCaptureEnabled}
-            onCheckedChange={(checked) => void onToggleOutsideCapture(checked)}
-            aria-label="启用窗口外捕获浮窗"
-          />
+        <div className="mt-2 flex items-center justify-between gap-2 text-3xs text-muted-foreground">
+          <span className="truncate">macOS 全局桌面浮窗（切出 Orca 自动悬浮）</span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button
+              type="button"
+              variant="ghost-muted"
+              size="xs"
+              onClick={() => {
+                void window.api.orchestrationBoard.revealOutsideCapture(false)
+                toast.info('已唤出桌面浮窗，切到其他应用时也会悬浮在右侧边缘')
+              }}
+            >
+              <ExternalLink className="size-3" />
+              唤出浮窗
+            </Button>
+            <Switch
+              checked={state.outsideCaptureEnabled}
+              onCheckedChange={(checked) => void onToggleOutsideCapture(checked)}
+              aria-label="启用 macOS 全局桌面捕获浮窗"
+            />
+          </div>
         </div>
       </div>
 

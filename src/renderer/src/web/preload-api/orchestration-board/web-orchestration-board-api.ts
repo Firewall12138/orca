@@ -43,7 +43,11 @@ export function createWebOrchestrationBoardApi(): PreloadApi['orchestrationBoard
     feishuReply: () => Promise.resolve({ ok: false, error: '桌面端可用' }),
     setOutsideCapture: () => Promise.resolve(memoryState),
     setCaptureExpanded: () => Promise.resolve(),
+    moveCaptureY: () => Promise.resolve(),
+    revealOutsideCapture: () => Promise.resolve(),
     openMainBoard: () => Promise.resolve(),
+    provisionVocaloidBots: () =>
+      Promise.resolve({ created: [], updated: [], skipped: [], errors: ['桌面端可用'] }),
     getMemoryStatus: () =>
       Promise.resolve({
         provider: 'fastembed',

@@ -1,6 +1,7 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { FeishuSettingsDialog } from './FeishuSettingsDialog'
 import { GlobalInboxDock } from './GlobalInboxDock'
+import { OrchestrationBoardFloatingTrigger } from './OrchestrationBoardFloatingTrigger'
 import { buildOrchestrationFixtureState } from './orchestration-workbench-fixture-data'
 import { OrchestrationWorkbenchPanel } from './OrchestrationWorkbenchPanel'
 import { SubtaskInspectorDialog } from './SubtaskInspectorDialog'
@@ -8,16 +9,17 @@ import { SubtaskInspectorDialog } from './SubtaskInspectorDialog'
 const noopAsync = async () => undefined
 const noop = () => undefined
 
-function renderBoardShell(inboxOpen: boolean): React.JSX.Element {
+function renderBoardShell(inboxOpen: boolean, maximized = false): React.JSX.Element {
   const state = buildOrchestrationFixtureState()
   return (
     <div className="relative h-[820px] w-full bg-shell-frame">
+      <OrchestrationBoardFloatingTrigger open attentionCount={2} onToggle={noop} />
       <OrchestrationWorkbenchPanel
         open
         state={state}
         activeRequirement={state.requirements[0]}
         unlinkedCards={[]}
-        maximized
+        maximized={maximized}
         onToggleMaximized={noop}
         onClose={noop}
         onViewModeChange={noop}

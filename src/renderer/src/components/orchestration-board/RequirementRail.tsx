@@ -12,6 +12,7 @@ import type {
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000
 
 type RequirementRailProps = {
+  width?: number
   requirements: readonly RequirementItem[]
   subtasks: readonly SubtaskItem[]
   activeRequirementId: string | null
@@ -22,6 +23,7 @@ type RequirementRailProps = {
 
 /** Clean monochrome requirement switcher rail with zero useless decorative icons. */
 export function RequirementRail({
+  width = 184,
   requirements,
   subtasks,
   activeRequirementId,
@@ -50,7 +52,7 @@ export function RequirementRail({
   }
 
   return (
-    <aside className="flex w-[184px] shrink-0 flex-col border-r border-border bg-muted/20">
+    <aside className="flex shrink-0 flex-col border-r border-border bg-muted/20" style={{ width }}>
       <div className="flex items-center justify-between border-b border-border px-3 py-2">
         <span className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
           需求工作区

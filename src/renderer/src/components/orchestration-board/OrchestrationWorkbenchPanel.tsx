@@ -1,8 +1,9 @@
 import { Plus, Trash2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/class-names'
+import { FloatingTerminalResizeHandles } from '../floating-terminal/geometry/FloatingTerminalResizeHandles'
 import type { DashboardCard } from '../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type {
   BigTaskItem,
@@ -15,6 +16,7 @@ import { BigTaskRow, BOARD_COLUMNS } from './BigTaskRow'
 import { FocusOverviewSection } from './FocusOverviewSection'
 import { OrchestrationWorkbenchHeader } from './OrchestrationWorkbenchHeader'
 import { RequirementRail } from './RequirementRail'
+import { useWorkbenchFloatingBounds } from './use-workbench-floating-bounds'
 
 type OrchestrationWorkbenchPanelProps = {
   open: boolean
@@ -61,6 +63,8 @@ export function OrchestrationWorkbenchPanel(
   const [addingBigTask, setAddingBigTask] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [trashHovered, setTrashHovered] = useState(false)
+  const floating = useWorkbenchFloatingBounds(maximized)
+  const railDragRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null)
 
   const activeBigTasks = useMemo(
     () =>
@@ -75,6 +79,13 @@ export function OrchestrationWorkbenchPanel(
   const waitsBySubtaskId = useMemo(
     () => new Map(state.externalWaits.map((wait) => [wait.subtaskId, wait])),
     [state.externalWaits]
+  )
+  const visibleColumns = useMemo(
+    () =>
+      floating.layout.hideDoneColumn
+        ? BOARD_COLUMNS.filter((col) => col.key !== 'done')
+        : BOARD_COLUMNS,
+    [floating.layout.hideDoneColumn]
   )
 
   if (!open) {
@@ -94,10 +105,28 @@ export function OrchestrationWorkbenchPanel(
     <div
       data-orchestration-workbench-panel
       className={cn(
-        'fixed z-[45] flex flex-col overflow-hidden rounded-xl border border-floating-border bg-card text-card-foreground shadow-[0_4px_12px_rgba(0,0,0,0.16),0_24px_64px_rgba(0,0,0,0.32)] dark:shadow-[0_8px_20px_rgba(0,0,0,0.35),0_28px_72px_rgba(0,0,0,0.58)]',
-        maximized ? 'inset-3' : 'right-12 bottom-10 h-[min(80vh,760px)] w-[min(90vw,1240px)]'
+        'fixed z-[45] flex flex-col overflow-hidden rounded-xl border border-floating-border bg-card text-card-foreground shadow-floating',
+        maximized && 'inset-3'
       )}
+      style={
+        maximized
+          ? undefined
+          : {
+              left: floating.bounds.left,
+              top: floating.bounds.top,
+              width: floating.bounds.width,
+              height: floating.bounds.height
+            }
+      }
     >
+      {!maximized ? (
+        <FloatingTerminalResizeHandles
+          bounds={floating.bounds}
+          onPreviewBounds={floating.previewBounds}
+          onCommitBounds={floating.commitBounds}
+        />
+      ) : null}
+
       <OrchestrationWorkbenchHeader
         viewMode={state.viewMode}
         onViewModeChange={props.onViewModeChange}
@@ -107,6 +136,10 @@ export function OrchestrationWorkbenchPanel(
         stagingCount={state.stagingCards.length}
         feishuConnected={state.feishu.wsState === 'connected'}
         maximized={maximized}
+        layout={floating.layout}
+        onUpdateLayout={floating.updateLayout}
+        onResetLayout={floating.resetBounds}
+        headerDragHandlers={floating.headerDragHandlers}
         onToggleMaximized={props.onToggleMaximized}
         onOpenWaits={props.onOpenWaits}
         onOpenArchive={props.onOpenArchive}
@@ -127,14 +160,56 @@ export function OrchestrationWorkbenchPanel(
           />
         ) : (
           <>
-            <RequirementRail
-              requirements={state.requirements}
-              subtasks={state.subtasks}
-              activeRequirementId={activeRequirement?.id ?? null}
-              onSelectRequirement={props.onSelectRequirement}
-              onCreateRequirement={props.onCreateRequirement}
-              onRenameRequirement={props.onRenameRequirement}
-            />
+            {!floating.layout.railCollapsed ? (
+              <>
+                <RequirementRail
+                  width={floating.layout.railWidth}
+                  requirements={state.requirements}
+                  subtasks={state.subtasks}
+                  activeRequirementId={activeRequirement?.id ?? null}
+                  onSelectRequirement={props.onSelectRequirement}
+                  onCreateRequirement={props.onCreateRequirement}
+                  onRenameRequirement={props.onRenameRequirement}
+                />
+                <div
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label="调整需求栏宽度"
+                  onPointerDown={(event) => {
+                    if (event.button !== 0) {
+                      return
+                    }
+                    event.preventDefault()
+                    railDragRef.current = {
+                      pointerId: event.pointerId,
+                      startX: event.clientX,
+                      startWidth: floating.layout.railWidth
+                    }
+                    event.currentTarget.setPointerCapture(event.pointerId)
+                  }}
+                  onPointerMove={(event) => {
+                    const drag = railDragRef.current
+                    if (!drag || drag.pointerId !== event.pointerId) {
+                      return
+                    }
+                    floating.updateLayout({
+                      railWidth: drag.startWidth + (event.clientX - drag.startX)
+                    })
+                  }}
+                  onPointerUp={(event) => {
+                    if (railDragRef.current?.pointerId === event.pointerId) {
+                      railDragRef.current = null
+                    }
+                  }}
+                  onPointerCancel={(event) => {
+                    if (railDragRef.current?.pointerId === event.pointerId) {
+                      railDragRef.current = null
+                    }
+                  }}
+                  className="w-1 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-ring/50"
+                />
+              </>
+            ) : null}
 
             <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
               {activeRequirement && unlinkedCards.length > 0 && activeBigTasks[0] ? (
@@ -164,8 +239,20 @@ export function OrchestrationWorkbenchPanel(
                     请在左侧新建需求或选择一个 Orca Worktree 开始编排
                   </div>
                 ) : (
-                  <div className="flex min-w-[960px] flex-col gap-2.5">
-                    <div className="sticky top-0 z-10 grid grid-cols-[204px_repeat(5,minmax(144px,1fr))] gap-2 rounded-lg border border-border/70 bg-card/95 px-2 py-1.5 backdrop-blur-xs">
+                  <div
+                    className={cn(
+                      'flex flex-col gap-2.5',
+                      floating.layout.hideDoneColumn ? 'min-w-[680px]' : 'min-w-[820px]'
+                    )}
+                  >
+                    <div
+                      className={cn(
+                        'sticky top-0 z-10 grid gap-2 rounded-lg border border-border/70 bg-card/95 px-2 py-1.5 backdrop-blur-xs',
+                        floating.layout.hideDoneColumn
+                          ? 'grid-cols-[188px_repeat(4,minmax(124px,1fr))]'
+                          : 'grid-cols-[188px_repeat(5,minmax(124px,1fr))]'
+                      )}
+                    >
                       <div className="flex items-center justify-between px-1">
                         <span className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
                           大任务与热槽位
@@ -180,7 +267,7 @@ export function OrchestrationWorkbenchPanel(
                           大任务
                         </Button>
                       </div>
-                      {BOARD_COLUMNS.map((col) => (
+                      {visibleColumns.map((col) => (
                         <div
                           key={col.key}
                           className="flex items-center justify-between px-1.5 text-2xs font-semibold uppercase tracking-wider text-muted-foreground"
@@ -239,6 +326,8 @@ export function OrchestrationWorkbenchPanel(
                         bigTask={bigTask}
                         subtasks={state.subtasks.filter((s) => s.bigTaskId === bigTask.id)}
                         externalWaitsBySubtaskId={waitsBySubtaskId}
+                        dense={floating.layout.dense}
+                        hideDoneColumn={floating.layout.hideDoneColumn}
                         onRenameBigTask={props.onRenameBigTask}
                         onQuickAddSubtask={props.onQuickAddSubtask}
                         onSelectSubtask={props.onSelectSubtask}

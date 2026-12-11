@@ -11,6 +11,8 @@ import {
   focusMainOrcaAndOpenBoard,
   hideOutsideCaptureWindow,
   installOutsideCaptureFocusWatchers,
+  moveOutsideCaptureY,
+  revealOutsideCaptureNow,
   setOutsideCaptureExpanded,
   syncOutsideCaptureWindowVisibility
 } from '../../orchestration-board/orchestration-board-capture-window'
@@ -31,10 +33,18 @@ import {
   wakeExternalWaitManually
 } from '../../orchestration-board/orchestration-board-probes'
 import { orchestrationBoardStore } from '../../orchestration-board/orchestration-board-store'
+import { provisionVocaloidBots } from '../../orchestration-board/orchestration-board-vocaloid-bots'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
 
-export function registerOrchestrationBoardHandlers(): void {
+export function registerOrchestrationBoardHandlers(runtime?: OrcaRuntimeService): void {
   installOutsideCaptureFocusWatchers()
   void orchestrationFeishuBridge.startIfEnabled().catch(() => undefined)
+  if (!isBackgroundLaunch()) {
+    setTimeout(() => {
+      void provisionVocaloidBots(runtime?.bots).catch(() => undefined)
+    }, 2500)
+  }
 
   ipcMain.handle('orchestrationBoard:getState', () => orchestrationBoardStore.getState())
   ipcMain.handle('orchestrationBoard:replaceState', (_event, next: OrchestrationBoardState) =>
@@ -131,9 +141,18 @@ export function registerOrchestrationBoardHandlers(): void {
   ipcMain.handle('orchestrationBoard:setCaptureExpanded', (_event, expanded: boolean) => {
     setOutsideCaptureExpanded(expanded)
   })
+  ipcMain.handle('orchestrationBoard:moveCaptureY', (_event, deltaY: number) => {
+    moveOutsideCaptureY(deltaY)
+  })
+  ipcMain.handle('orchestrationBoard:revealOutsideCapture', (_event, expanded = false) =>
+    revealOutsideCaptureNow(expanded)
+  )
   ipcMain.handle('orchestrationBoard:openMainBoard', () => {
     focusMainOrcaAndOpenBoard()
   })
+  ipcMain.handle('orchestrationBoard:provisionVocaloidBots', (_event, overwriteSouls = false) =>
+    provisionVocaloidBots(runtime?.bots, { overwriteSouls })
+  )
   ipcMain.handle('orchestrationBoard:getMemoryStatus', () => getMemoryBackendStatus())
   ipcMain.handle(
     'orchestrationBoard:applyMemoryProfile',

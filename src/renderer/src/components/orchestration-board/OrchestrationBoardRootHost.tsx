@@ -5,6 +5,7 @@ import { ArchiveVaultDialog } from './ArchiveVaultDialog'
 import { ExternalWaitDialog } from './ExternalWaitDialog'
 import { FeishuSettingsDialog } from './FeishuSettingsDialog'
 import { GlobalInboxDock } from './GlobalInboxDock'
+import { OrchestrationBoardFloatingTrigger } from './OrchestrationBoardFloatingTrigger'
 import { buildBoardDragConfirmHandlers } from './orchestration-board-confirm-handlers'
 import {
   isOrchestrationBoardShortcut,
@@ -62,9 +63,18 @@ export function OrchestrationBoardRootHost(): React.JSX.Element {
   const selectedWait = selectedSubtask
     ? ctrl.state.externalWaits.find((w) => w.subtaskId === selectedSubtask.id)
     : undefined
+  const attentionCount =
+    ctrl.state.subtasks.filter((sub) => sub.status === 'awaiting_reply' || sub.status === 'blocked')
+      .length + ctrl.state.stagingCards.filter((card) => card.requirementId === null).length
 
   return (
     <>
+      <OrchestrationBoardFloatingTrigger
+        open={boardOpen}
+        attentionCount={attentionCount}
+        onToggle={() => setBoardOpen((prev) => !prev)}
+      />
+
       <OrchestrationWorkbenchPanel
         open={boardOpen}
         state={ctrl.state}
