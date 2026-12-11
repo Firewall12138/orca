@@ -24,10 +24,55 @@ const TRAE_SESSION_HISTORY: StructuredAgentSessionHistory = {
     })
 }
 
+const TRAE_EFFORT_SUFFIXES = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
+
+function formatTomlScalar(value: string): string {
+  return JSON.stringify(value)
+}
+
+export function buildTraeAcpLaunchArgs(input: {
+  model?: string
+  effort?: string
+  contextSize?: string
+}): string[] {
+  const configArgs: string[] = []
+  let baseModel = input.model?.trim() || undefined
+  let resolvedEffort = input.effort?.trim() || undefined
+  let resolvedVariant =
+    input.contextSize === 'max' || input.contextSize === 'standard' ? input.contextSize : undefined
+
+  if (baseModel) {
+    const slashIndex = baseModel.lastIndexOf('/')
+    if (slashIndex > 0) {
+      const suffix = baseModel.slice(slashIndex + 1).toLowerCase()
+      if (TRAE_EFFORT_SUFFIXES.has(suffix)) {
+        resolvedEffort ??= suffix
+        baseModel = baseModel.slice(0, slashIndex)
+      }
+    }
+    if (baseModel.endsWith('__max')) {
+      baseModel = baseModel.slice(0, -'__max'.length)
+      resolvedVariant ??= 'max'
+    }
+    if (baseModel) {
+      configArgs.push('-c', `model=${formatTomlScalar(baseModel)}`)
+    }
+  }
+  if (resolvedVariant) {
+    configArgs.push('-c', `model_backend_variant=${formatTomlScalar(resolvedVariant)}`)
+  }
+  if (resolvedEffort) {
+    configArgs.push('-c', `model_reasoning_effort=${formatTomlScalar(resolvedEffort)}`)
+  }
+  return [...configArgs, 'acp', 'serve']
+}
+
 export const TRAE_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'trae',
   command: 'traecli',
-  args: () => ['acp', 'serve'],
+  args: ({ model, effort, contextSize }) => buildTraeAcpLaunchArgs({ model, effort, contextSize }),
+  launchesWithModel: true,
+  applyStartupOptions: true,
   env: {},
   dialect: TRAE_ACP_DIALECT,
   prepareResume: prepareTraeHarnessResume,

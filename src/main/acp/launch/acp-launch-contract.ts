@@ -50,36 +50,18 @@ export type {
   AcpClosedCheckpointInput
 } from '../session/acp-session-checkpoint'
 
+import type { AcpSharedServerRetireScope } from './acp-shared-server-retire-identity'
+export {
+  matchesSharedServerRetireIdentity,
+  type AcpSharedServerRetireScope
+} from './acp-shared-server-retire-identity'
+
 /** Where preparation left a login several saved accounts share (`AcpLaunchAccount`): `key` is the
  *  account the launch runs on, `target` the selection it prepared for, `failure` why they differ. */
 export type AcpPreparedLogin = { key: string; target: string; failure?: string }
 /** `foreign`: the launch runs on another home or credential store than the login saved accounts
  *  swap, so none names its login and no switch moves it. */
 export type AcpPreparedAccount = AcpPreparedLogin | { foreign: true }
-
-export type AcpSharedServerRetireScope =
-  | 'direct'
-  | 'all'
-  | { accountKey: string }
-  | { exceptAccountKey: string }
-
-/** Whether a process login identity falls under a login-invalidation retirement scope. */
-export function matchesSharedServerRetireIdentity(
-  accountKey: string | undefined,
-  hasLoginRevision: boolean,
-  scope: AcpSharedServerRetireScope
-): boolean {
-  if (scope === 'direct') {
-    return hasLoginRevision
-  }
-  if (scope === 'all') {
-    return accountKey !== undefined || hasLoginRevision
-  }
-  if ('accountKey' in scope) {
-    return accountKey === scope.accountKey
-  }
-  return (accountKey !== undefined || hasLoginRevision) && accountKey !== scope.exceptAccountKey
-}
 
 export type AcpSharedServerArgsResolver = (input: {
   command: string
@@ -127,7 +109,13 @@ export type AcpLaunchSpec = {
   /** The terminal agent's Command setting may name a different program than this chat server. */
   ignoreAgentCommandSetting?: true
   /** `model` is the chat's saved model, passed only to specs that launch with it. */
-  args(input: { fullAccess: boolean; pluginDirs: readonly string[]; model?: string }): string[]
+  args(input: {
+    fullAccess: boolean
+    pluginDirs: readonly string[]
+    model?: string
+    effort?: string
+    contextSize?: string
+  }): string[]
   /** Filters user `agentDefaultArgs` down to flags compatible with this ACP server subcommand. */
   userLaunchArgs?(
     tokens: readonly string[],
