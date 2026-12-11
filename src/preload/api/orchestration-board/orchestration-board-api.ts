@@ -5,6 +5,9 @@ import type {
   FeishuQrPollResult,
   FeishuQrStartResult,
   GitWorktreeInspectResult,
+  MemoryAutoDreamResult,
+  MemoryBackendRuntimeStatus,
+  MemoryEmbeddingProfile,
   OrchestrationBoardState,
   RequirementItem,
   RichAttachment,
@@ -56,5 +59,16 @@ export type OrchestrationBoardApi = {
     text: string
   }) => Promise<{ ok: boolean; error?: string }>
   setOutsideCapture: (enabled: boolean) => Promise<OrchestrationBoardState>
+  setCaptureExpanded: (expanded: boolean) => Promise<void>
+  openMainBoard: () => Promise<void>
+  getMemoryStatus: () => Promise<MemoryBackendRuntimeStatus>
+  applyMemoryProfile: (input: {
+    embeddingProfile: MemoryEmbeddingProfile
+    httpEndpoint: string
+    rerankerEnabled: boolean
+    reindex: boolean
+  }) => Promise<{ ok: boolean; status: MemoryBackendRuntimeStatus; message: string }>
+  runAutoDream: (force: boolean) => Promise<MemoryAutoDreamResult>
   onStateChanged: (listener: (state: OrchestrationBoardState) => void) => () => void
+  onOpenMainBoard: (listener: () => void) => () => void
 }

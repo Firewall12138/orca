@@ -62,13 +62,31 @@ export type FeishuBridgeSettings = {
   recentInbound: FeishuInboundSummary[]
 }
 
-export type MemoryEmbeddingProfile = 'multilingual-e5-small' | 'bge-m3' | 'internal-http'
+export type MemoryEmbeddingProfile = 'multilingual-e5-small' | 'bge-zh' | 'bge-m3' | 'internal-http'
 
 export type MemoryBackendSettings = {
   embeddingProfile: MemoryEmbeddingProfile
   httpEndpoint: string
   rerankerEnabled: boolean
   basicMemoryRoot: string
+}
+
+export type MemoryBackendRuntimeStatus = {
+  provider: string
+  model: string
+  apiBase: string | null
+  rerankerEnabled: boolean
+  rerankerModel: string
+  activeL2Notes: number
+}
+
+export type MemoryAutoDreamResult = {
+  ok: boolean
+  ran: boolean
+  compactedCount: number
+  overWatermarkNotes: string[]
+  reindexed: boolean
+  message?: string
 }
 
 export type SafetyRedlines = {

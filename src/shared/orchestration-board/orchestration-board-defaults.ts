@@ -248,7 +248,7 @@ export function createInitialOrchestrationBoardState(): OrchestrationBoardState 
     nextSeq: 1,
     activeRequirementId: null,
     viewMode: 'requirement',
-    outsideCaptureEnabled: false,
+    outsideCaptureEnabled: true,
     requirements: [],
     bigTasks: [],
     subtasks: [],

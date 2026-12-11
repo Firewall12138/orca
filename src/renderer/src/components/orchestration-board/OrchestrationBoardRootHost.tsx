@@ -43,10 +43,14 @@ export function OrchestrationBoardRootHost(): React.JSX.Element {
     window.addEventListener(TOGGLE_ORCHESTRATION_BOARD_EVENT, onToggleBoard)
     window.addEventListener(OPEN_ORCHESTRATION_INBOX_EVENT, onOpenInbox)
     window.addEventListener('keydown', onKeyDown)
+    const unsubscribeOpenBoard = window.api.orchestrationBoard.onOpenMainBoard(() => {
+      setBoardOpen(true)
+    })
     return () => {
       window.removeEventListener(TOGGLE_ORCHESTRATION_BOARD_EVENT, onToggleBoard)
       window.removeEventListener(OPEN_ORCHESTRATION_INBOX_EVENT, onOpenInbox)
       window.removeEventListener('keydown', onKeyDown)
+      unsubscribeOpenBoard()
     }
   }, [])
 

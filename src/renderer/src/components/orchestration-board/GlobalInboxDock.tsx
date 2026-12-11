@@ -1,4 +1,4 @@
-import { Inbox, Send, Sparkles, X } from 'lucide-react'
+import { Inbox, LayoutGrid, Send, Sparkles, X } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,7 @@ import type {
 } from '../../../../shared/orchestration-board/orchestration-board-types'
 import { GlobalInboxCardItem } from './GlobalInboxCardItem'
 import { InboxCaptureBox } from './InboxCaptureBox'
+import { TOGGLE_ORCHESTRATION_BOARD_EVENT } from './orchestration-board-events'
 import { ingestFilesToAttachments } from './RichInputAttachmentBar'
 
 type GlobalInboxDockProps = {
@@ -92,8 +93,17 @@ export function GlobalInboxDock({
         }}
         onDragLeave={() => setEdgeDragOver(false)}
         onDrop={(event) => void handleExternalDrop(event)}
-        className="fixed top-1/2 right-0 z-[46] -translate-y-1/2"
+        className="fixed top-1/2 right-0 z-[46] flex -translate-y-1/2 flex-col items-end gap-1.5"
       >
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent(TOGGLE_ORCHESTRATION_BOARD_EVENT))}
+          className="flex flex-col items-center gap-1 rounded-l-lg border border-r-0 border-floating-border bg-card px-1.5 py-2.5 text-muted-foreground shadow-floating transition-colors hover:bg-accent hover:text-foreground"
+          aria-label="打开多需求编排看板"
+        >
+          <LayoutGrid className="size-3.5" />
+          <span className="text-3xs font-medium [writing-mode:vertical-rl]">看板</span>
+        </button>
         <button
           type="button"
           onClick={() => onOpenChange(true)}
@@ -124,6 +134,15 @@ export function GlobalInboxDock({
     >
       <header className="flex items-center gap-2 border-b border-border px-3 py-2">
         <span className="text-xs font-semibold text-foreground">待办收件箱</span>
+        <Button
+          type="button"
+          variant="ghost-muted"
+          size="xs"
+          onClick={() => window.dispatchEvent(new CustomEvent(TOGGLE_ORCHESTRATION_BOARD_EVENT))}
+        >
+          <LayoutGrid className="size-3" />
+          看板
+        </Button>
         <Button
           type="button"
           variant="secondary"

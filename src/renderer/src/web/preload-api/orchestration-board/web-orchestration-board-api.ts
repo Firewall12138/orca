@@ -42,6 +42,40 @@ export function createWebOrchestrationBoardApi(): PreloadApi['orchestrationBoard
     feishuSaveConfig: () => Promise.resolve(memoryState),
     feishuReply: () => Promise.resolve({ ok: false, error: '桌面端可用' }),
     setOutsideCapture: () => Promise.resolve(memoryState),
-    onStateChanged: () => () => {}
+    setCaptureExpanded: () => Promise.resolve(),
+    openMainBoard: () => Promise.resolve(),
+    getMemoryStatus: () =>
+      Promise.resolve({
+        provider: 'fastembed',
+        model: 'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2',
+        apiBase: null,
+        rerankerEnabled: true,
+        rerankerModel: 'jinaai/jina-reranker-v2-base-multilingual',
+        activeL2Notes: 0
+      }),
+    applyMemoryProfile: () =>
+      Promise.resolve({
+        ok: false,
+        status: {
+          provider: 'fastembed',
+          model: 'unconfigured',
+          apiBase: null,
+          rerankerEnabled: false,
+          rerankerModel: '',
+          activeL2Notes: 0
+        },
+        message: '桌面端可用'
+      }),
+    runAutoDream: () =>
+      Promise.resolve({
+        ok: false,
+        ran: false,
+        compactedCount: 0,
+        overWatermarkNotes: [],
+        reindexed: false,
+        message: '桌面端可用'
+      }),
+    onStateChanged: () => () => {},
+    onOpenMainBoard: () => () => {}
   }
 }

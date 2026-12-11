@@ -2,13 +2,16 @@ import { ipcMain } from 'electron'
 import type { LarkRegion } from '../../../shared/connector-bot-lark-contract'
 import type {
   FeishuMessageOrigin,
+  MemoryEmbeddingProfile,
   OrchestrationBoardState,
   RequirementItem,
   SubtaskItem
 } from '../../../shared/orchestration-board/orchestration-board-types'
 import {
+  focusMainOrcaAndOpenBoard,
   hideOutsideCaptureWindow,
   installOutsideCaptureFocusWatchers,
+  setOutsideCaptureExpanded,
   syncOutsideCaptureWindowVisibility
 } from '../../orchestration-board/orchestration-board-capture-window'
 import { orchestrationFeishuBridge } from '../../orchestration-board/orchestration-board-feishu'
@@ -18,6 +21,11 @@ import {
   suggestRequirementForStagingCard,
   writeBasicMemoryCrossAgentHandoff
 } from '../../orchestration-board/orchestration-board-handoff'
+import {
+  applyMemoryBackendProfile,
+  getMemoryBackendStatus,
+  runMemoryAutoDream
+} from '../../orchestration-board/orchestration-board-memory'
 import {
   runExternalWaitProbe,
   wakeExternalWaitManually
@@ -120,4 +128,26 @@ export function registerOrchestrationBoardHandlers(): void {
     }
     return next
   })
+  ipcMain.handle('orchestrationBoard:setCaptureExpanded', (_event, expanded: boolean) => {
+    setOutsideCaptureExpanded(expanded)
+  })
+  ipcMain.handle('orchestrationBoard:openMainBoard', () => {
+    focusMainOrcaAndOpenBoard()
+  })
+  ipcMain.handle('orchestrationBoard:getMemoryStatus', () => getMemoryBackendStatus())
+  ipcMain.handle(
+    'orchestrationBoard:applyMemoryProfile',
+    (
+      _event,
+      input: {
+        embeddingProfile: MemoryEmbeddingProfile
+        httpEndpoint: string
+        rerankerEnabled: boolean
+        reindex: boolean
+      }
+    ) => applyMemoryBackendProfile(input)
+  )
+  ipcMain.handle('orchestrationBoard:runAutoDream', (_event, force: boolean) =>
+    runMemoryAutoDream(force)
+  )
 }

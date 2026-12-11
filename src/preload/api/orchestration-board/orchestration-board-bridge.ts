@@ -21,10 +21,21 @@ export const orchestrationBoardApi = {
   feishuReply: (input) => ipcRenderer.invoke('orchestrationBoard:feishuReply', input),
   setOutsideCapture: (enabled) =>
     ipcRenderer.invoke('orchestrationBoard:setOutsideCapture', enabled),
+  setCaptureExpanded: (expanded) =>
+    ipcRenderer.invoke('orchestrationBoard:setCaptureExpanded', expanded),
+  openMainBoard: () => ipcRenderer.invoke('orchestrationBoard:openMainBoard'),
+  getMemoryStatus: () => ipcRenderer.invoke('orchestrationBoard:getMemoryStatus'),
+  applyMemoryProfile: (input) => ipcRenderer.invoke('orchestrationBoard:applyMemoryProfile', input),
+  runAutoDream: (force) => ipcRenderer.invoke('orchestrationBoard:runAutoDream', force),
   onStateChanged: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, state: OrchestrationBoardState) =>
       callback(state)
     ipcRenderer.on('orchestrationBoard:stateChanged', listener)
     return () => ipcRenderer.removeListener('orchestrationBoard:stateChanged', listener)
+  },
+  onOpenMainBoard: (callback) => {
+    const listener = () => callback()
+    ipcRenderer.on('orchestrationBoard:openMainBoard', listener)
+    return () => ipcRenderer.removeListener('orchestrationBoard:openMainBoard', listener)
   }
 } satisfies PreloadApi['orchestrationBoard']
