@@ -77,6 +77,11 @@ import {
 const WorkspaceCleanupSetupDialog = lazy(
   () => import('../components/settings/workspace-cleanup/WorkspaceCleanupSetupDialog')
 )
+const OrchestrationBoardRootHost = lazy(() =>
+  import('../components/orchestration-board/OrchestrationBoardRootHost').then((module) => ({
+    default: module.OrchestrationBoardRootHost
+  }))
+)
 
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
 export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
@@ -366,6 +371,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
       <OverlayBoundary boundaryId="overlay.skill-freshness-update-dialog">
         <SkillFreshnessUpdateDialogHost />
       </OverlayBoundary>
+      <Suspense fallback={null}>
+        <OverlayBoundary boundaryId="overlay.orchestration-board">
+          <OrchestrationBoardRootHost />
+        </OverlayBoundary>
+      </Suspense>
       {remoteServerUpdateDialogOpen && (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.remote-server-update-dialog">

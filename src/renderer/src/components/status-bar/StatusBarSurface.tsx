@@ -1,5 +1,5 @@
 import { withShortcutHint } from '@/lib/keyboard/with-shortcut-hint'
-import { PanelsTopLeft } from 'lucide-react'
+import { LayoutGrid, PanelsTopLeft } from 'lucide-react'
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -11,6 +11,7 @@ import { PluginStatusBarItems } from './plugins/PluginStatusBarItems'
 import { StatusBarAttentionPill } from './attention/StatusBarAttentionPill'
 import { WorkspaceCleanupStatusChip } from '../workspace-cleanup/removal/run/WorkspaceCleanupStatusChip'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
+import { TOGGLE_ORCHESTRATION_BOARD_EVENT } from '@/components/orchestration-board/orchestration-board-events'
 import { FloatingTerminalIconContextMenu } from '@/components/floating-terminal/trigger/FloatingTerminalIconContextMenu'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { useStatusBarController } from './composition/use-status-bar-controller'
@@ -144,6 +145,26 @@ export function StatusBarSurface({
               </Tooltip>
             </FloatingTerminalIconContextMenu>
           )}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="relative inline-flex size-5 cursor-pointer items-center justify-center rounded border border-border bg-secondary text-secondary-foreground shadow-xs transition-colors hover:bg-accent hover:text-accent-foreground"
+                aria-label={t(
+                  'auto.components.status.bar.StatusBar.orchestrationBoard',
+                  'Orchestration Board'
+                )}
+                onClick={() => {
+                  window.dispatchEvent(new CustomEvent(TOGGLE_ORCHESTRATION_BOARD_EVENT))
+                }}
+              >
+                <LayoutGrid className="size-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={6}>
+              {t('auto.components.status.bar.StatusBar.orchestrationBoard', 'Orchestration Board')}
+            </TooltipContent>
+          </Tooltip>
         </div>
       </div>
 

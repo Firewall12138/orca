@@ -6,6 +6,7 @@ import './assets/main.css'
 import { StrictMode } from 'react'
 import { useTranslation } from 'react-i18next'
 import App from './App'
+import { OutsideCaptureApp } from './components/orchestration-board/OutsideCaptureApp'
 import { RecoverableRenderErrorBoundary } from './components/error-boundaries/RecoverableRenderErrorBoundary'
 import { installRendererCrashDiagnostics } from './diagnostics/crash-reporting/crash-diagnostics'
 import { recordRendererCrashBreadcrumb } from './diagnostics/crash-reporting/crash-breadcrumb-recorder'
@@ -67,9 +68,15 @@ if (!rootElement) {
   throw new Error('Renderer root element not found.')
 }
 
+const isOutsideCaptureSurface =
+  new URLSearchParams(window.location.search).get('surface') === 'orchestration-capture'
+
 function RendererRoot(): React.JSX.Element {
   const t = useTranslate()
   useTranslation()
+  if (isOutsideCaptureSurface) {
+    return <OutsideCaptureApp />
+  }
   return (
     <RecoverableRenderErrorBoundary
       boundaryId="app.root"

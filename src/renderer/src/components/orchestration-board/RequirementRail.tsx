@@ -1,0 +1,148 @@
+import { Clock, Plus } from 'lucide-react'
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { cn } from '@/lib/class-names'
+import type {
+  RequirementItem,
+  SubtaskItem
+} from '../../../../shared/orchestration-board/orchestration-board-types'
+
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000
+
+type RequirementRailProps = {
+  requirements: readonly RequirementItem[]
+  subtasks: readonly SubtaskItem[]
+  activeRequirementId: string | null
+  onSelectRequirement: (requirementId: string) => void
+  onCreateRequirement: (input: { name?: string; rawContext?: string }) => Promise<void>
+}
+
+/** Clean monochrome requirement switcher rail with zero useless decorative icons. */
+export function RequirementRail({
+  requirements,
+  subtasks,
+  activeRequirementId,
+  onSelectRequirement,
+  onCreateRequirement
+}: RequirementRailProps): React.JSX.Element {
+  const [creating, setCreating] = useState(false)
+  const [name, setName] = useState('')
+  const [rawContext, setRawContext] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [mountTime] = useState(() => Date.now())
+
+  const handleCreate = async () => {
+    setSubmitting(true)
+    try {
+      await onCreateRequirement({ name, rawContext })
+      setName('')
+      setRawContext('')
+      setCreating(false)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <aside className="flex w-[184px] shrink-0 flex-col border-r border-border bg-muted/20">
+      <div className="flex items-center justify-between border-b border-border px-3 py-2">
+        <span className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
+          需求工作区
+        </span>
+        <Button
+          type="button"
+          variant="ghost-muted"
+          size="xs"
+          onClick={() => setCreating((prev) => !prev)}
+        >
+          <Plus className="size-3" />
+          新建
+        </Button>
+      </div>
+
+      {creating ? (
+        <div className="flex flex-col gap-2 border-b border-border bg-card p-2.5">
+          <Input
+            value={name}
+            placeholder="需求短名（可留空自动生成）"
+            density="compact"
+            onChange={(event) => setName(event.target.value)}
+          />
+          <Textarea
+            value={rawContext}
+            rows={3}
+            placeholder="粘贴 PRD 链接或几句话，AI 将自动填充简明需求名与首期任务..."
+            onChange={(event) => setRawContext(event.target.value)}
+          />
+          <div className="flex justify-end gap-1.5">
+            <Button type="button" variant="ghost" size="xs" onClick={() => setCreating(false)}>
+              取消
+            </Button>
+            <Button
+              type="button"
+              variant="default"
+              size="xs"
+              disabled={submitting}
+              onClick={() => void handleCreate()}
+            >
+              创建
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1.5">
+        {requirements.length === 0 ? (
+          <p className="px-2 py-4 text-center text-2xs text-muted-foreground">
+            暂无需求，点击右上角「新建」或打开任意 Worktree 自动同步
+          </p>
+        ) : (
+          requirements.map((req) => {
+            const reqTasks = subtasks.filter((sub) => sub.requirementId === req.id)
+            const attentionCount = reqTasks.filter(
+              (sub) => sub.status === 'awaiting_reply' || sub.status === 'blocked'
+            ).length
+            const runningCount = reqTasks.filter((sub) => sub.status === 'running').length
+            const dormant = mountTime - req.lastActiveAt > SEVEN_DAYS_MS
+            const active = req.id === activeRequirementId
+
+            return (
+              <button
+                key={req.id}
+                type="button"
+                data-current={active ? 'true' : undefined}
+                onClick={() => onSelectRequirement(req.id)}
+                className={cn(
+                  'flex w-full flex-col gap-0.5 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-accent',
+                  active && 'bg-accent text-accent-foreground'
+                )}
+              >
+                <div className="flex items-center gap-1.5">
+                  <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
+                    {req.name}
+                  </span>
+                  {attentionCount > 0 ? (
+                    <span className="size-1.5 shrink-0 rounded-full bg-agent-question" />
+                  ) : runningCount > 0 ? (
+                    <span className="size-1.5 shrink-0 rounded-full bg-agent-working" />
+                  ) : null}
+                  <span className="shrink-0 font-mono text-3xs tabular-nums text-muted-foreground">
+                    {reqTasks.filter((sub) => sub.status !== 'done').length}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 text-3xs text-muted-foreground">
+                  <span className="truncate font-mono">
+                    {req.branch || req.repoName || '待关联上下文'}
+                  </span>
+                  {dormant ? <Clock className="ml-auto size-2.5 shrink-0" /> : null}
+                </div>
+              </button>
+            )
+          })
+        )}
+      </div>
+    </aside>
+  )
+}

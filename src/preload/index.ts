@@ -69,6 +69,7 @@ import { appIconApi } from './api/window-ui/app-icon-bridge'
 import { browserPasswordsApi } from './api/browser/browser-passwords-bridge'
 import { browserApi } from './api/browser/browser-bridge'
 import { chromeBridgeApi } from './api/browser/chrome-bridge-bridge'
+import { orchestrationBoardApi } from './api/orchestration-board/orchestration-board-bridge'
 import { emulatorApi } from './api/emulator/emulator-bridge'
 import { hooksApi } from './api/agent-hooks/hooks-bridge'
 import { ephemeralVmApi } from './api/cloud-workspaces/ephemeral-vm-bridge'
@@ -189,6 +190,7 @@ const api = {
   appIcon: appIconApi,
   browser: browserApi,
   chromeBridge: chromeBridgeApi,
+  orchestrationBoard: orchestrationBoardApi,
   browserPasswords: browserPasswordsApi,
   emulator: emulatorApi,
   hooks: hooksApi,
