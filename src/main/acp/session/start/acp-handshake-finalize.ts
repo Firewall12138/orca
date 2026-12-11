@@ -22,8 +22,8 @@ import type { acpReopenTakeover } from './acp-session-reopen-failure'
 
 export async function finalizeAcpHandshakeChild(input: {
   acquire: StructuredAgentSessionAcquireInput
+  signal: AbortSignal
   deps: AcpStructuredSessionAdapterDeps
-  generation: string
   launch: AcpStructuredLaunch
   connection: AcpStructuredConnection
   options: AcpStructuredOptions
@@ -33,10 +33,10 @@ export async function finalizeAcpHandshakeChild(input: {
   started: Awaited<ReturnType<AcpStructuredConnection['start']>>
   initialized: Awaited<ReturnType<AcpStructuredConnection['initialize']>>
   takeover: Awaited<ReturnType<typeof acpReopenTakeover>> | null
-  childStops: boolean
+  childStops: NonNullable<AcpStructuredChild['childStops']>
   deferredPermission: Parameters<typeof deferAcpPermissionMode>[1] | undefined
   agentName: string
-  authSnapshot: unknown
+  authSnapshot: ReturnType<NonNullable<AcpStructuredLaunch['spec']['captureAuthSnapshot']>>
   now: () => number
   assertStarting: () => void
   setReadingPaused?: (paused: boolean) => void
@@ -48,7 +48,7 @@ export async function finalizeAcpHandshakeChild(input: {
   const { acquire, deps, launch, connection, options, prompts, child, liveLane, started } = input
   const { spec, resume } = launch
   const { link, resumeCursor } = await completeAcpHandshakeLink(
-    { acquire, deps, generation: input.generation, launch, connection, options, child },
+    { acquire, signal: input.signal, deps, launch, connection, options },
     started,
     input.takeover
   )

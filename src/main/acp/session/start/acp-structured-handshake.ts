@@ -280,8 +280,8 @@ export async function initializeAcpStructuredSession(
   })
   return finalizeAcpHandshakeChild({
     acquire,
+    signal: input.signal,
     deps,
-    generation: input.generation,
     launch,
     connection,
     options,
