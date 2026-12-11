@@ -67,6 +67,7 @@ if (runtime === 'node') {
   if (process.platform === 'darwin') {
     ensureMacNativeAddon('macos-menu-dead-key', 'menu-dead-key.m', 'orca_menu_dead_key.node')
     ensureMacNativeAddon('macos-history-swipe', 'history-swipe-lift.m', 'orca_history_swipe.node')
+    ensureMacNativeAddon('macos-floating-panel', 'floating-panel.m', 'orca_floating_panel.node')
   }
 } else {
   console.error(

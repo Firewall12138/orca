@@ -24,7 +24,17 @@ export function OutsideCaptureApp(): React.JSX.Element {
     const unsubscribe = window.api.orchestrationBoard.onStateChanged((s) =>
       setStagingCount(s.stagingCards.length)
     )
-    return unsubscribe
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setExpanded(false)
+        void window.api.orchestrationBoard.setCaptureExpanded(false)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      unsubscribe()
+      window.removeEventListener('keydown', onKeyDown)
+    }
   }, [])
 
   const toggleExpanded = (next: boolean) => {

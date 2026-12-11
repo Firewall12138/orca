@@ -1,13 +1,16 @@
-import { app, BrowserWindow, screen } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
 import { desktopPreloadPath, desktopRendererHtmlPath } from '../window/desktop-bundle-paths'
 import { sharedPreloadWindowArguments } from '../window/shared-preload-window-arguments'
+import {
+  computeOutsideCaptureBounds,
+  configureMacFloatingPanel,
+  isMacOrcaAppFrontmost,
+  orderMacFloatingPanelFront,
+  startMacWorkspaceMonitor
+} from './macos-floating-panel'
 import { orchestrationBoardStore } from './orchestration-board-store'
 
-const PILL_WIDTH = 56
-const PILL_HEIGHT = 148
-const EXPANDED_WIDTH = 384
-const EXPANDED_HEIGHT = 236
 const OPEN_BOARD_CHANNEL = 'orchestrationBoard:openMainBoard'
 
 let captureWindow: BrowserWindow | null = null
@@ -15,7 +18,9 @@ let watchersInstalled = false
 let captureExpanded = false
 let customCaptureY: number | null = null
 let manualRevealPinned = false
+let captureReady = false
 const watchedWindows = new WeakSet<BrowserWindow>()
+let reconcileTimer: ReturnType<typeof setInterval> | null = null
 
 function loadCaptureSurface(win: BrowserWindow): void {
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
@@ -29,56 +34,71 @@ function loadCaptureSurface(win: BrowserWindow): void {
   }
 }
 
-function resolveDisplayWorkArea(followCursor: boolean): Electron.Rectangle {
-  if (followCursor) {
-    try {
-      return screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
-    } catch {
-      // Fallback to primary display.
-    }
-  }
-  if (captureWindow && !captureWindow.isDestroyed()) {
-    try {
-      return screen.getDisplayMatching(captureWindow.getBounds()).workArea
-    } catch {
-      // Fallback to primary display.
-    }
-  }
-  return screen.getPrimaryDisplay().workArea
-}
-
-function computeCaptureBounds(
-  expanded: boolean,
-  followCursor = false
-): {
-  x: number
-  y: number
-  width: number
-  height: number
-} {
-  const area = resolveDisplayWorkArea(followCursor)
-  const width = expanded ? EXPANDED_WIDTH : PILL_WIDTH
-  const height = expanded ? EXPANDED_HEIGHT : PILL_HEIGHT
-  const marginRight = expanded ? 12 : 0
-  const x = Math.max(area.x + 8, area.x + area.width - width - marginRight)
-  const defaultY = area.y + Math.round((area.height - height) / 2)
-  const rawY = customCaptureY ?? defaultY
-  const y = Math.min(Math.max(area.y + 36, rawY), area.y + area.height - height - 24)
-  return { x, y, width, height }
+function computeCaptureBounds(expanded: boolean, followCursor = false): Electron.Rectangle {
+  return computeOutsideCaptureBounds({
+    expanded,
+    followCursor,
+    customY: customCaptureY,
+    currentWindow: captureWindow
+  })
 }
 
 function applyMacDesktopFloatPolicy(win: BrowserWindow): void {
-  // Standard frameless window (never `type: 'panel'`, whose macOS NSPanel hidesOnDeactivate hides it outside Orca).
   win.setAlwaysOnTop(true, 'status', 1)
   win.setFullScreenable(false)
   win.setVisibleOnAllWorkspaces(true, {
     visibleOnFullScreen: true,
     skipTransformProcessType: true
   })
+  configureMacFloatingPanel(win)
+}
+
+function hasVisibleNonCaptureWindow(): boolean {
+  return BrowserWindow.getAllWindows().some(
+    (win) => win !== captureWindow && !win.isDestroyed() && win.isVisible() && !win.isMinimized()
+  )
+}
+
+function isOrcaActivelyInForeground(): boolean {
+  if (!hasVisibleNonCaptureWindow()) {
+    return false
+  }
+  const nativeFront = isMacOrcaAppFrontmost()
+  if (nativeFront !== null) {
+    return nativeFront
+  }
+  const focused = BrowserWindow.getFocusedWindow()
+  return Boolean(focused && focused !== captureWindow)
+}
+
+function showCaptureOverlay(win: BrowserWindow, makeKey: boolean, followCursor: boolean): void {
+  applyMacDesktopFloatPolicy(win)
+  const target = computeCaptureBounds(captureExpanded, followCursor)
+  const current = win.getBounds()
+  if (
+    current.x !== target.x ||
+    current.y !== target.y ||
+    current.width !== target.width ||
+    current.height !== target.height
+  ) {
+    win.setBounds(target, false)
+  }
+  if (makeKey) {
+    win.show()
+    if (!orderMacFloatingPanelFront(win, true)) {
+      win.focus()
+    }
+    return
+  }
+  if (!win.isVisible()) {
+    win.showInactive()
+  }
+  orderMacFloatingPanelFront(win, false)
 }
 
 function createCaptureWindow(): BrowserWindow {
   const bounds = computeCaptureBounds(false, true)
+  captureReady = false
   const win = new BrowserWindow({
     ...bounds,
     frame: false,
@@ -90,17 +110,27 @@ function createCaptureWindow(): BrowserWindow {
     hasShadow: false,
     transparent: true,
     acceptFirstMouse: true,
+    // On macOS, Electron's `type: 'panel'` creates ElectronNSPanel (NSWindowStyleMaskNonactivatingPanel
+    // + CanJoinAllSpaces + FullScreenAuxiliary, without AppKit NSPanel's hidesOnDeactivate).
+    ...(process.platform === 'darwin' ? { type: 'panel' as const } : {}),
     webPreferences: {
       preload: desktopPreloadPath(),
-      sandbox: false,
+      sandbox: true,
       contextIsolation: true,
       additionalArguments: sharedPreloadWindowArguments()
     }
   })
   applyMacDesktopFloatPolicy(win)
+  win.webContents.once('did-finish-load', () => {
+    captureReady = true
+    if (!win.isDestroyed() && (!isOrcaActivelyInForeground() || manualRevealPinned)) {
+      void syncOutsideCaptureWindowVisibility(false)
+    }
+  })
   win.on('closed', () => {
     if (captureWindow === win) {
       captureWindow = null
+      captureReady = false
     }
   })
   loadCaptureSurface(win)
@@ -125,16 +155,11 @@ export async function revealOutsideCaptureNow(expanded = false): Promise<void> {
   if (!captureWindow || captureWindow.isDestroyed()) {
     captureWindow = createCaptureWindow()
     await new Promise<void>((resolve) => {
-      captureWindow?.once('ready-to-show', () => resolve())
-      setTimeout(resolve, 600)
+      captureWindow?.webContents.once('did-finish-load', () => resolve())
+      setTimeout(resolve, 1200)
     })
   }
-  applyMacDesktopFloatPolicy(captureWindow)
-  captureWindow.setBounds(computeCaptureBounds(captureExpanded, true), false)
-  captureWindow.showInactive()
-  if (expanded) {
-    captureWindow.focus()
-  }
+  showCaptureOverlay(captureWindow, expanded, true)
 }
 
 export function setOutsideCaptureExpanded(expanded: boolean): void {
@@ -142,12 +167,7 @@ export function setOutsideCaptureExpanded(expanded: boolean): void {
   if (!captureWindow || captureWindow.isDestroyed()) {
     return
   }
-  applyMacDesktopFloatPolicy(captureWindow)
-  captureWindow.setBounds(computeCaptureBounds(expanded), false)
-  if (expanded) {
-    captureWindow.show()
-    captureWindow.focus()
-  }
+  showCaptureOverlay(captureWindow, expanded, false)
 }
 
 export function focusMainOrcaAndOpenBoard(): void {
@@ -190,21 +210,12 @@ export async function syncOutsideCaptureWindowVisibility(orcaHasFocus: boolean):
   }
   if (!captureWindow || captureWindow.isDestroyed()) {
     captureWindow = createCaptureWindow()
-    captureWindow.once('ready-to-show', () => {
-      const focused = BrowserWindow.getFocusedWindow()
-      if ((!focused || manualRevealPinned) && captureWindow && !captureWindow.isDestroyed()) {
-        applyMacDesktopFloatPolicy(captureWindow)
-        captureWindow.setBounds(computeCaptureBounds(captureExpanded, true), false)
-        captureWindow.showInactive()
-      }
-    })
     return
   }
-  applyMacDesktopFloatPolicy(captureWindow)
-  captureWindow.setBounds(computeCaptureBounds(captureExpanded, !captureWindow.isVisible()), false)
-  if (!captureWindow.isVisible()) {
-    captureWindow.showInactive()
+  if (!captureReady) {
+    return
   }
+  showCaptureOverlay(captureWindow, false, !captureWindow.isVisible())
 }
 
 export function installOutsideCaptureFocusWatchers(): void {
@@ -214,12 +225,11 @@ export function installOutsideCaptureFocusWatchers(): void {
   watchersInstalled = true
   const scheduleBlurCheck = () => {
     setTimeout(() => {
-      const focused = BrowserWindow.getFocusedWindow()
-      if (!focused) {
+      if (!isOrcaActivelyInForeground()) {
         manualRevealPinned = false
         void syncOutsideCaptureWindowVisibility(false)
       }
-    }, 120)
+    }, 100)
   }
   const attachWindowWatchers = (win: BrowserWindow) => {
     if (win === captureWindow || watchedWindows.has(win)) {
@@ -228,10 +238,28 @@ export function installOutsideCaptureFocusWatchers(): void {
     watchedWindows.add(win)
     win.on('minimize', scheduleBlurCheck)
     win.on('hide', scheduleBlurCheck)
+    win.on('closed', scheduleBlurCheck)
   }
   for (const existing of BrowserWindow.getAllWindows()) {
     attachWindowWatchers(existing)
   }
+  startMacWorkspaceMonitor((event) => {
+    if (event === 'other-active') {
+      manualRevealPinned = false
+      void syncOutsideCaptureWindowVisibility(false)
+    } else if (event === 'space-changed') {
+      if (!isOrcaActivelyInForeground()) {
+        void syncOutsideCaptureWindowVisibility(false)
+      }
+    } else if (event === 'orca-active') {
+      if (hasVisibleNonCaptureWindow()) {
+        manualRevealPinned = false
+        void syncOutsideCaptureWindowVisibility(true)
+      } else {
+        void syncOutsideCaptureWindowVisibility(false)
+      }
+    }
+  })
   app.on('browser-window-blur', scheduleBlurCheck)
   app.on('browser-window-focus', (_event, win) => {
     if (win !== captureWindow) {
@@ -243,25 +271,33 @@ export function installOutsideCaptureFocusWatchers(): void {
     attachWindowWatchers(win)
   })
   app.on('before-quit', () => {
+    if (reconcileTimer) {
+      clearInterval(reconcileTimer)
+      reconcileTimer = null
+    }
     if (captureWindow && !captureWindow.isDestroyed()) {
       captureWindow.destroy()
       captureWindow = null
     }
   })
-  // Pre-warm the floating panel regardless of whether main window already existed.
+  // Pre-warm the floating panel and periodically reconcile OS visibility across Space/App transitions.
   setTimeout(() => {
     void orchestrationBoardStore.getState().then((state) => {
       if (state.outsideCaptureEnabled && (!captureWindow || captureWindow.isDestroyed())) {
         captureWindow = createCaptureWindow()
-        if (!BrowserWindow.getFocusedWindow()) {
-          void syncOutsideCaptureWindowVisibility(false)
-        }
       }
     })
-  }, 1500)
+  }, 1000)
+  reconcileTimer = setInterval(() => {
+    if (!isOrcaActivelyInForeground() && (!captureWindow || !captureWindow.isVisible())) {
+      void syncOutsideCaptureWindowVisibility(false)
+    }
+  }, 2500)
   orchestrationBoardStore.onChanged((next) => {
     if (!next.outsideCaptureEnabled) {
       hideOutsideCaptureWindow()
+    } else if (!isOrcaActivelyInForeground()) {
+      void syncOutsideCaptureWindowVisibility(false)
     }
   })
 }

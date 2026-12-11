@@ -652,6 +652,17 @@ module.exports = {
         'History swipe lift monitor',
         context.packager
       )
+      const floatingPanelAddon = buildMacNativeAddon(
+        resourcesDir,
+        architecture,
+        'macos-floating-panel',
+        'orca_floating_panel.node'
+      )
+      await signMacStandaloneHelper(
+        floatingPanelAddon,
+        'macOS global floating panel helper',
+        context.packager
+      )
       const version = context.packager.appInfo.version
       let commit = process.env.ORCA_BUILD_COMMIT || process.env.GITHUB_SHA || 'unknown'
       if (commit === 'unknown') {
