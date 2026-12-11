@@ -29,7 +29,7 @@ export class AcpTimelineOwnership {
       dialect.structuredPlanTasks === true,
       dialect.turnScopedMessageIds === true
     )
-    this.stepBoundaries = new AcpTurnStepBoundaries(dialect.usageEndsModelStep === true)
+    this.stepBoundaries = new AcpTurnStepBoundaries(dialect)
   }
 
   operation(): { settled: (turn: string) => boolean; open: (turn: string) => void } {

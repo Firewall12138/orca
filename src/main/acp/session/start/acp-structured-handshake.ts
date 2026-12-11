@@ -9,7 +9,7 @@ import { observeAcpForkSupport } from '../../capabilities/acp-fork-support'
 // chat never saw are added once.
 
 import { applyAcpStartingOptions } from './acp-starting-options'
-import { openAcpWithCheckpoint, bindAcpSessionCheckpoint } from '../acp-session-checkpoint'
+import { openAcpWithCheckpoint } from '../acp-session-checkpoint'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionProviderOpenResult } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import {
@@ -21,7 +21,6 @@ import {
   reopenAcpSession,
   type acpReopenTakeover
 } from './acp-session-reopen-failure'
-import { acpStartWarningRows } from './acp-start-warning-rows'
 import { acpBeforeResumeReplacement } from './acp-session-replacement-log'
 import { catchUpAcpHistory } from '../../history/acp-history-catch-up'
 import type { AcpLoadHistoryFrame } from '../../history/acp-history-replay'
@@ -36,17 +35,10 @@ import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts
 import { acpSessionStartMeta } from '../../launch/acp-session-meta'
 import { withAcpSessionOpen } from '../../launch/acp-instructions'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
-import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
-import { acpNoModelSelected } from '../../turns/acp-model-command'
 import { applyAcpHandshakePermissionMode } from '../../options/acp-live-permission-mode'
-import { bindAcpResumeCursor, completeAcpHandshakeLink } from '../../options/acp-resume-cursor-sync'
-import {
-  acpDeferredPermissionHooks,
-  deferAcpPermissionMode
-} from '../../options/acp-deferred-permission-mode'
-import { createAcpReadingControl } from '../acp-session-lane-slot'
 import { assertAcpStartingSession, type AcpStructuredChild } from '../children/acp-structured-child'
+import { finalizeAcpHandshakeChild } from './acp-handshake-finalize'
 
 type AcpHandshakeInput = {
   acquire: StructuredAgentSessionAcquireInput
@@ -147,6 +139,8 @@ export async function initializeAcpStructuredSession(
       ? null
       : acpBeforeResumeReplacement(deps.logger, launch, resume, sessionId, now())
   }
+  const openSession = <T>(openCwd: string, open: () => Promise<T>): Promise<T> =>
+    connection.kept ? open() : withAcpSessionOpen(launch, openCwd, open)
   if (resume && !takeover) {
     const reopenIn = (cwd: string) =>
       retryAcpRequest(
@@ -155,7 +149,7 @@ export async function initializeAcpStructuredSession(
           input.lanes.clear()
           const attaching = input.lanes.create(resume.sessionId, true)
           liveLane = attaching
-          const opened = await withAcpSessionOpen(launch, cwd, () =>
+          const opened = await openSession(cwd, () =>
             openAcpWithCheckpoint(
               connection,
               {
@@ -209,7 +203,7 @@ export async function initializeAcpStructuredSession(
   if (!started || !liveLane) {
     liveLane?.dispose()
     input.lanes.clear()
-    started = await withAcpSessionOpen(launch, launch.cwd, () =>
+    started = await openSession(launch.cwd, () =>
       connection.start(
         {
           ...launch.sessionParameters,
@@ -284,64 +278,29 @@ export async function initializeAcpStructuredSession(
     agentVersion: initialized.agentInfo?.version,
     assertStarting
   })
-  const { link, resumeCursor } = await completeAcpHandshakeLink(input, started, takeover)
-  assertStarting()
-  const reading = liveLane
-  child.unbindReadingControl = acquire.events?.bindReadingControl?.(
-    createAcpReadingControl(connection, reading, input.lanes.setReadingPaused)
-  )
-  if (connection.exited || connection.closed) {
-    throw new Error(connection.stderrTail() || `${spec.command} exited while starting`)
-  }
-  const warnings = acpStartWarningRows(launch, takeover, initialized, started.sessionId)
-  if (warnings.length > 0) {
-    reading.apply(warnings)
-  }
-  assertStarting()
-  child.resumed = started.kind !== 'new'
-  child.childStops = childStops
-  child.lane = liveLane
-  bindAcpResumeCursor(child, deps, resumeCursor)
-  child.turns = new AcpStructuredTurns({
-    steeringSessionId: spec.dialect.sessionSteering?.(initialized) ? started.sessionId : undefined,
-    connection,
-    withdrawRequests: () => prompts.withdrawAll(),
-    withdrawPromptRequests: (clientMessageId) => prompts.withdrawPrompt(clientMessageId),
-    lane: liveLane,
-    agentName,
-    dialect: spec.dialect,
-    compactCommand: spec.dialect.compactCommand,
-    now,
-    settle: onSettled,
-    sessionLost: input.onSessionLost,
-    keepSessionAfterLoss: (error) =>
-      !child.resumed && spec.dialect.sessionLossNeedsResume?.(error) === true,
-    cancelGraceMs: deps.stopGraceMs,
-    onCancelTimeout: input.onCancelTimeout,
-    modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error)
-  })
-  bindAcpSessionCheckpoint(child, {
+  return finalizeAcpHandshakeChild({
+    acquire,
+    deps,
+    generation: input.generation,
     launch,
-    dataDirectory: deps.dataDirectory,
-    sessionId: started.sessionId
+    connection,
+    options,
+    prompts,
+    child,
+    liveLane,
+    started,
+    initialized,
+    takeover,
+    childStops,
+    deferredPermission,
+    agentName,
+    authSnapshot,
+    now,
+    assertStarting,
+    setReadingPaused: input.lanes.setReadingPaused,
+    onSettled,
+    onSessionLost: input.onSessionLost,
+    poisoned: input.poisoned,
+    onCancelTimeout: input.onCancelTimeout
   })
-  if (deferredPermission !== undefined) {
-    deferAcpPermissionMode(child, deferredPermission, acpDeferredPermissionHooks(child, deps))
-  }
-  if (takeover && resume) {
-    input.poisoned?.clear(resume.sessionId)
-  }
-  spec.onAuthObserved?.(true, { ...launch, authSnapshot })
-  return {
-    ...(link.origin === 'resumed' &&
-    resume?.forkedFromKey &&
-    link.handle.nativeId === resume.sessionId
-      ? {
-          link: { ...link, origin: 'forked' as const, forkedFromKey: resume.forkedFromKey },
-          newConversation: false
-        }
-      : { link }),
-    reportedOptions: options.observedCurrent(child.permissionModes),
-    catalogListing: options.startListing()
-  }
 }

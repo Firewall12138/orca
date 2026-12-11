@@ -2,7 +2,10 @@
 
 import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
-import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import type {
+  AgentSessionAcceptedInputSources,
+  AgentSessionOptionsResult
+} from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import { unlistedModelLabel } from '../../../../shared/agent-session/options/model-catalog/model-id-label'
 import type { AgentModelCatalogLiveListing } from '../../agent-model-catalog/agent-model-catalog-entry'
 
@@ -92,4 +95,28 @@ export function confirmedCurrentOptions(
       ? current[key] === reported[key]
       : false
   )
+}
+
+export function acceptedOptionInputSources(
+  current: AgentSessionOptionsResult['current'],
+  saved: Readonly<Record<string, string>>,
+  selected: AgentSessionOptionsResult['current']
+): AgentSessionAcceptedInputSources {
+  const sources: AgentSessionAcceptedInputSources = {}
+  for (const key of [
+    'model',
+    'effort',
+    'contextSize',
+    'fastMode',
+    'serviceTier',
+    'interactionMode'
+  ] as const) {
+    if (current[key] !== undefined && saved[key] !== undefined) {
+      sources[key] = 'saved'
+    }
+  }
+  if (saved.fastMode === undefined && selected.fastMode === false) {
+    sources.fastMode = 'policy'
+  }
+  return sources
 }
