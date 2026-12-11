@@ -130,7 +130,7 @@ export function GlobalInboxDock({
   return (
     <aside
       data-orchestration-inbox-dock
-      className="fixed top-14 right-0 z-[46] flex h-[min(78vh,700px)] w-[396px] flex-col overflow-hidden rounded-l-xl border border-r-0 border-floating-border bg-card text-card-foreground shadow-[0_4px_12px_rgba(0,0,0,0.16),0_20px_54px_rgba(0,0,0,0.28)] dark:shadow-[0_8px_20px_rgba(0,0,0,0.35),0_24px_64px_rgba(0,0,0,0.52)]"
+      className="fixed top-14 right-0 z-[46] flex h-[min(78vh,700px)] w-[min(476px,calc(100vw-24px))] flex-col overflow-hidden rounded-l-xl border border-r-0 border-floating-border bg-card text-card-foreground shadow-[0_4px_12px_rgba(0,0,0,0.16),0_20px_54px_rgba(0,0,0,0.28)] dark:shadow-[0_8px_20px_rgba(0,0,0,0.35),0_24px_64px_rgba(0,0,0,0.52)]"
     >
       <header className="flex items-center gap-2 border-b border-border px-3 py-2">
         <span className="text-xs font-semibold text-foreground">待办收件箱</span>
@@ -190,99 +190,108 @@ export function GlobalInboxDock({
       </div>
 
       <div className="flex min-h-0 flex-1">
-        <nav className="scrollbar-sleek flex w-[112px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border bg-muted/20 p-1.5">
-          <button
-            type="button"
-            data-current={activeTab === 'unsorted' ? 'true' : undefined}
-            onClick={() => setActiveTab('unsorted')}
-            onDragOver={(event) => {
-              if (event.dataTransfer.types.includes('application/x-orca-staging')) {
-                event.preventDefault()
-                setHoveredTab('unsorted')
-              }
-            }}
-            onDragLeave={() => setHoveredTab(null)}
-            onDrop={(event) => {
-              setHoveredTab(null)
-              const id = event.dataTransfer.getData('application/x-orca-staging')
-              if (id) {
-                event.preventDefault()
-                void onAssignCard(id, null)
-              }
-            }}
-            className={cn(
-              'flex items-center justify-between rounded-md px-2 py-1.5 text-left text-2xs transition-colors hover:bg-accent',
-              activeTab === 'unsorted' && 'bg-accent font-medium text-foreground',
-              hoveredTab === 'unsorted' && 'ring-1 ring-ring'
-            )}
-          >
-            <span className="truncate">待分拣</span>
-            <span className="font-mono text-3xs tabular-nums text-muted-foreground">
-              {unsortedCount}
-            </span>
-          </button>
+        <div className="flex w-[176px] shrink-0 flex-col border-r border-border bg-muted/20">
+          <nav className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1.5">
+            <button
+              type="button"
+              data-current={activeTab === 'unsorted' ? 'true' : undefined}
+              onClick={() => setActiveTab('unsorted')}
+              onDragOver={(event) => {
+                if (event.dataTransfer.types.includes('application/x-orca-staging')) {
+                  event.preventDefault()
+                  setHoveredTab('unsorted')
+                }
+              }}
+              onDragLeave={() => setHoveredTab(null)}
+              onDrop={(event) => {
+                setHoveredTab(null)
+                const id = event.dataTransfer.getData('application/x-orca-staging')
+                if (id) {
+                  event.preventDefault()
+                  void onAssignCard(id, null)
+                }
+              }}
+              className={cn(
+                'flex w-full min-w-0 items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-2xs transition-colors hover:bg-accent',
+                activeTab === 'unsorted' && 'bg-accent font-medium text-foreground',
+                hoveredTab === 'unsorted' && 'ring-1 ring-ring'
+              )}
+            >
+              <span className="min-w-0 flex-1 truncate">待分拣</span>
+              <span className="shrink-0 font-mono text-3xs tabular-nums text-muted-foreground">
+                {unsortedCount}
+              </span>
+            </button>
 
-          {state.requirements.map((req) => {
-            const count = state.stagingCards.filter((c) => c.requirementId === req.id).length
-            return (
-              <button
-                key={req.id}
-                type="button"
-                data-current={activeTab === req.id ? 'true' : undefined}
-                onClick={() => setActiveTab(req.id)}
-                onDragOver={(event) => {
-                  if (event.dataTransfer.types.includes('application/x-orca-staging')) {
-                    event.preventDefault()
-                    setHoveredTab(req.id)
-                  }
-                }}
-                onDragLeave={() => setHoveredTab(null)}
-                onDrop={(event) => {
-                  setHoveredTab(null)
-                  const id = event.dataTransfer.getData('application/x-orca-staging')
-                  if (id) {
-                    event.preventDefault()
-                    void onAssignCard(id, req.id)
-                  }
-                }}
-                className={cn(
-                  'flex items-center justify-between rounded-md px-2 py-1.5 text-left text-2xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground',
-                  activeTab === req.id && 'bg-accent font-medium text-foreground',
-                  hoveredTab === req.id && 'ring-1 ring-ring'
-                )}
-              >
-                <span className="truncate">{req.name}</span>
-                <span className="font-mono text-3xs tabular-nums">{count}</span>
-              </button>
-            )
-          })}
+            {state.requirements.map((req) => {
+              const count = state.stagingCards.filter((c) => c.requirementId === req.id).length
+              const fullTitle =
+                req.repoName && req.repoName !== req.name
+                  ? `${req.repoName} / ${req.name}`
+                  : req.name
+              return (
+                <button
+                  key={req.id}
+                  type="button"
+                  title={fullTitle}
+                  data-current={activeTab === req.id ? 'true' : undefined}
+                  onClick={() => setActiveTab(req.id)}
+                  onDragOver={(event) => {
+                    if (event.dataTransfer.types.includes('application/x-orca-staging')) {
+                      event.preventDefault()
+                      setHoveredTab(req.id)
+                    }
+                  }}
+                  onDragLeave={() => setHoveredTab(null)}
+                  onDrop={(event) => {
+                    setHoveredTab(null)
+                    const id = event.dataTransfer.getData('application/x-orca-staging')
+                    if (id) {
+                      event.preventDefault()
+                      void onAssignCard(id, req.id)
+                    }
+                  }}
+                  className={cn(
+                    'flex w-full min-w-0 items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-2xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground',
+                    activeTab === req.id && 'bg-accent font-medium text-foreground',
+                    hoveredTab === req.id && 'ring-1 ring-ring'
+                  )}
+                >
+                  <span className="min-w-0 flex-1 truncate">{req.name}</span>
+                  <span className="shrink-0 font-mono text-3xs tabular-nums">{count}</span>
+                </button>
+              )
+            })}
+          </nav>
 
-          <div
-            onDragOver={(event) => {
-              if (event.dataTransfer.types.includes('application/x-orca-staging')) {
-                event.preventDefault()
-                setHoveredTab('miku')
-              }
-            }}
-            onDragLeave={() => setHoveredTab(null)}
-            onDrop={(event) => {
-              setHoveredTab(null)
-              const id = event.dataTransfer.getData('application/x-orca-staging')
-              const found = state.stagingCards.find((c) => c.id === id)
-              if (found) {
-                event.preventDefault()
-                onDropCardOnMiku(found)
-              }
-            }}
-            className={cn(
-              'mt-auto flex flex-col items-center gap-1 rounded-md border border-dashed border-border p-2 text-center text-3xs text-muted-foreground transition-colors',
-              hoveredTab === 'miku' && 'border-ring bg-accent text-foreground'
-            )}
-          >
-            <Send className="size-3" />
-            <span>拖给 Miku</span>
+          <div className="shrink-0 border-t border-border p-2">
+            <div
+              onDragOver={(event) => {
+                if (event.dataTransfer.types.includes('application/x-orca-staging')) {
+                  event.preventDefault()
+                  setHoveredTab('miku')
+                }
+              }}
+              onDragLeave={() => setHoveredTab(null)}
+              onDrop={(event) => {
+                setHoveredTab(null)
+                const id = event.dataTransfer.getData('application/x-orca-staging')
+                const found = state.stagingCards.find((c) => c.id === id)
+                if (found) {
+                  event.preventDefault()
+                  onDropCardOnMiku(found)
+                }
+              }}
+              className={cn(
+                'flex items-center justify-center gap-1.5 rounded-md border border-dashed border-border px-2 py-2 text-center text-2xs text-muted-foreground transition-colors',
+                hoveredTab === 'miku' && 'border-ring bg-accent text-foreground'
+              )}
+            >
+              <Send className="size-3 shrink-0" />
+              <span>拖给 Miku</span>
+            </div>
           </div>
-        </nav>
+        </div>
 
         <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
           {visibleCards.length === 0 ? (

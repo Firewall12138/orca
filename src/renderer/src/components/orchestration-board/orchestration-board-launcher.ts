@@ -106,24 +106,52 @@ export function focusNativeSubtaskSession(input: {
 /** Sync Orca's active worktrees into board requirements without overwriting custom user names. */
 export function syncWorkspacesIntoRequirements(
   state: OrchestrationBoardState,
-  snapshot: DashboardSnapshot
+  snapshot: DashboardSnapshot,
+  excludedBotWorktreeIds: ReadonlySet<string> = new Set()
 ): OrchestrationBoardState {
-  const liveWorkspaces = snapshot.workspaces ?? []
-  if (liveWorkspaces.length === 0) {
-    return state
-  }
-  const existingByWorktreeId = new Set(
-    state.requirements.map((req) => req.worktreeId).filter((id): id is string => Boolean(id))
+  const liveWorkspaces = (snapshot.workspaces ?? []).filter(
+    (ws) => !excludedBotWorktreeIds.has(ws.worktreeId)
   )
+  const liveByWorktreeId = new Map(liveWorkspaces.map((ws) => [ws.worktreeId, ws]))
+  let changed = false
+
+  // Drop bot homes previously synced before bot exclusion existed.
+  const droppedReqIds = new Set<string>()
+  const syncedReqs: RequirementItem[] = []
+  const existingByWorktreeId = new Set<string>()
+  for (const req of state.requirements) {
+    if (req.worktreeId && excludedBotWorktreeIds.has(req.worktreeId)) {
+      droppedReqIds.add(req.id)
+      changed = true
+      continue
+    }
+    if (req.worktreeId) {
+      existingByWorktreeId.add(req.worktreeId)
+      const live = liveByWorktreeId.get(req.worktreeId)
+      if (live) {
+        const liveName = (live.worktreeName || live.repoName || req.name).trim()
+        const liveRepo = live.repoName || req.repoName
+        const liveBranch = live.worktreeName || req.branch
+        if (req.name !== liveName || req.repoName !== liveRepo || req.branch !== liveBranch) {
+          changed = true
+          syncedReqs.push({ ...req, name: liveName, repoName: liveRepo, branch: liveBranch })
+          continue
+        }
+      }
+    }
+    syncedReqs.push(req)
+  }
+
   const now = Date.now()
   const addedReqs: RequirementItem[] = []
   const addedBigTasks: BigTaskItem[] = []
-  for (const ws of liveWorkspaces.slice(0, 12)) {
+  for (const ws of liveWorkspaces) {
     if (existingByWorktreeId.has(ws.worktreeId)) {
       continue
     }
+    changed = true
     const reqId = `req-${ws.worktreeId.replace(/[^a-zA-Z0-9_-]/g, '').slice(-12)}-${addedReqs.length}`
-    const label = (ws.worktreeName || ws.repoName || '工作区').slice(0, 14)
+    const label = (ws.worktreeName || ws.repoName || '工作区').trim()
     addedReqs.push({
       id: reqId,
       name: label,
@@ -161,14 +189,32 @@ export function syncWorkspacesIntoRequirements(
       updatedAt: now
     })
   }
-  if (addedReqs.length === 0) {
+  if (!changed) {
     return state
   }
+  const requirements = [...syncedReqs, ...addedReqs]
+  const bigTasks = [
+    ...state.bigTasks.filter((bt) => !droppedReqIds.has(bt.requirementId)),
+    ...addedBigTasks
+  ]
+  const stagingCards =
+    droppedReqIds.size > 0
+      ? state.stagingCards.map((card) =>
+          card.requirementId && droppedReqIds.has(card.requirementId)
+            ? { ...card, requirementId: null }
+            : card
+        )
+      : state.stagingCards
+  const activeRequirementId =
+    state.activeRequirementId && !droppedReqIds.has(state.activeRequirementId)
+      ? state.activeRequirementId
+      : (requirements[0]?.id ?? null)
   return {
     ...state,
-    activeRequirementId: state.activeRequirementId ?? addedReqs[0]?.id ?? null,
-    requirements: [...state.requirements, ...addedReqs],
-    bigTasks: [...state.bigTasks, ...addedBigTasks]
+    activeRequirementId,
+    requirements,
+    bigTasks,
+    stagingCards
   }
 }
 

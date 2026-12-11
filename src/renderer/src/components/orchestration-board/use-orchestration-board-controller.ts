@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { useBots } from '@/lib/bot-catalog'
+import { useBotListedWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import { useLiveDashboardSnapshot } from '@/components/dashboard/snapshot/useLiveDashboardSnapshot'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   createInitialOrchestrationBoardState,
   DEFAULT_ENGINE
@@ -35,7 +38,8 @@ import {
 import {
   addStagingCardAction,
   bindExternalWaitAction,
-  deleteStagingCardAction
+  deleteStagingCardAction,
+  renameRequirementAction
 } from './orchestration-board-staging-actions'
 import {
   findUnlinkedDashboardCards,
@@ -45,12 +49,24 @@ import {
 
 export function useOrchestrationBoardController(options?: { onMinimizeBoard?: () => void }) {
   const snapshot = useLiveDashboardSnapshot()
+  const bots = useBots(true)
+  const botListedIdentities = useBotListedWorktreeIdentities()
   const [state, setState] = useState<OrchestrationBoardState>(() =>
     createInitialOrchestrationBoardState()
   )
   const [loaded, setLoaded] = useState(false)
   const stateRef = useRef(state)
   stateRef.current = state
+
+  const excludedBotWorktreeIds = useMemo(() => {
+    const ids = new Set<string>(botListedIdentities)
+    for (const bot of bots) {
+      if (bot.folderWorkspaceId) {
+        ids.add(folderWorkspaceKey(bot.folderWorkspaceId))
+      }
+    }
+    return ids
+  }, [botListedIdentities, bots])
 
   const commit = useCallback(async (next: OrchestrationBoardState) => {
     stateRef.current = next
@@ -96,11 +112,15 @@ export function useOrchestrationBoardController(options?: { onMinimizeBoard?: ()
     if (!loaded) {
       return
     }
-    const synced = syncWorkspacesIntoRequirements(stateRef.current, snapshot)
+    const synced = syncWorkspacesIntoRequirements(
+      stateRef.current,
+      snapshot,
+      excludedBotWorktreeIds
+    )
     if (synced !== stateRef.current) {
       void commit(synced)
     }
-  }, [commit, loaded, snapshot])
+  }, [commit, excludedBotWorktreeIds, loaded, snapshot])
 
   const activeRequirement = useMemo(
     () =>
@@ -123,6 +143,12 @@ export function useOrchestrationBoardController(options?: { onMinimizeBoard?: ()
   const createRequirement = useCallback(
     (input: { name?: string; rawContext?: string }) => createRequirementAction(actionCtx, input),
     [actionCtx]
+  )
+
+  const renameRequirement = useCallback(
+    (requirementId: string, nextName: string) =>
+      renameRequirementAction(actionCtx, snapshot, requirementId, nextName),
+    [actionCtx, snapshot]
   )
 
   const createBigTask = useCallback(
@@ -222,6 +248,7 @@ export function useOrchestrationBoardController(options?: { onMinimizeBoard?: ()
     mutate,
     commit,
     createRequirement,
+    renameRequirement,
     createBigTask,
     intakeIntoBigTask,
     triggerUrgent,

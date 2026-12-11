@@ -84,6 +84,7 @@ export function OrchestrationBoardRootHost(): React.JSX.Element {
           }))
         }
         onCreateRequirement={ctrl.createRequirement}
+        onRenameRequirement={ctrl.renameRequirement}
         onCreateBigTask={(reqId, title) => ctrl.createBigTask(reqId, title)}
         onRenameBigTask={(bigTaskId, title) =>
           void ctrl.mutate((prev) => ({

@@ -1,4 +1,6 @@
 import { toast } from 'sonner'
+import { useAppStore } from '@/store/index'
+import type { DashboardSnapshot } from '../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type {
   RichAttachment,
   StagingCard,
@@ -110,4 +112,36 @@ export async function bindExternalWaitAction(
     )
   }))
   toast.success(`已为 #${input.subtask.seq} 绑定外部等待`)
+}
+
+export async function renameRequirementAction(
+  ctx: BoardActionContext,
+  snapshot: DashboardSnapshot,
+  requirementId: string,
+  nextName: string
+): Promise<void> {
+  const trimmed = nextName.trim()
+  if (!trimmed) {
+    return
+  }
+  const target = ctx.getState().requirements.find((req) => req.id === requirementId)
+  if (!target || target.name === trimmed) {
+    return
+  }
+  await ctx.mutate((prev) => ({
+    ...prev,
+    requirements: prev.requirements.map((req) =>
+      req.id === requirementId ? { ...req, name: trimmed } : req
+    )
+  }))
+  if (target.worktreeId) {
+    const ws = snapshot.workspaces?.find((item) => item.worktreeId === target.worktreeId)
+    await useAppStore
+      .getState()
+      .updateWorktreeMeta(
+        target.worktreeId,
+        { displayName: trimmed },
+        ws?.executionHostId ? { executionHostId: ws.executionHostId } : undefined
+      )
+  }
 }

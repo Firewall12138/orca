@@ -23,6 +23,7 @@ function renderBoardShell(inboxOpen: boolean): React.JSX.Element {
         onViewModeChange={noop}
         onSelectRequirement={noop}
         onCreateRequirement={noopAsync}
+        onRenameRequirement={noopAsync}
         onCreateBigTask={noopAsync}
         onRenameBigTask={noop}
         onQuickAddSubtask={noop}

@@ -1,4 +1,4 @@
-import { Clock, Plus } from 'lucide-react'
+import { Clock, Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,6 +17,7 @@ type RequirementRailProps = {
   activeRequirementId: string | null
   onSelectRequirement: (requirementId: string) => void
   onCreateRequirement: (input: { name?: string; rawContext?: string }) => Promise<void>
+  onRenameRequirement: (requirementId: string, name: string) => Promise<void>
 }
 
 /** Clean monochrome requirement switcher rail with zero useless decorative icons. */
@@ -25,12 +26,15 @@ export function RequirementRail({
   subtasks,
   activeRequirementId,
   onSelectRequirement,
-  onCreateRequirement
+  onCreateRequirement,
+  onRenameRequirement
 }: RequirementRailProps): React.JSX.Element {
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
   const [rawContext, setRawContext] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editDraft, setEditDraft] = useState('')
   const [mountTime] = useState(() => Date.now())
 
   const handleCreate = async () => {
@@ -107,22 +111,72 @@ export function RequirementRail({
             const runningCount = reqTasks.filter((sub) => sub.status === 'running').length
             const dormant = mountTime - req.lastActiveAt > SEVEN_DAYS_MS
             const active = req.id === activeRequirementId
+            const isEditing = editingId === req.id
 
             return (
-              <button
+              <div
                 key={req.id}
-                type="button"
                 data-current={active ? 'true' : undefined}
-                onClick={() => onSelectRequirement(req.id)}
+                title={
+                  req.repoName && req.repoName !== req.name
+                    ? `${req.repoName} / ${req.name}`
+                    : req.name
+                }
                 className={cn(
-                  'flex w-full flex-col gap-0.5 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-accent',
+                  'group flex w-full flex-col gap-0.5 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-accent',
                   active && 'bg-accent text-accent-foreground'
                 )}
               >
                 <div className="flex items-center gap-1.5">
-                  <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
-                    {req.name}
-                  </span>
+                  {isEditing ? (
+                    <Input
+                      value={editDraft}
+                      autoFocus
+                      surface="inline"
+                      className="min-w-0 flex-1"
+                      onChange={(event) => setEditDraft(event.target.value)}
+                      onBlur={() => {
+                        setEditingId(null)
+                        if (editDraft.trim() && editDraft.trim() !== req.name) {
+                          void onRenameRequirement(req.id, editDraft.trim())
+                        }
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.currentTarget.blur()
+                        }
+                        if (event.key === 'Escape') {
+                          setEditingId(null)
+                        }
+                      }}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onSelectRequirement(req.id)}
+                      onDoubleClick={() => {
+                        setEditingId(req.id)
+                        setEditDraft(req.name)
+                      }}
+                      className="min-w-0 flex-1 truncate text-left text-xs font-medium text-foreground"
+                    >
+                      {req.name}
+                    </button>
+                  )}
+                  {!isEditing ? (
+                    <button
+                      type="button"
+                      aria-label={`重命名 ${req.name}`}
+                      className="hidden shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground group-hover:inline-flex"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        setEditingId(req.id)
+                        setEditDraft(req.name)
+                      }}
+                    >
+                      <Pencil className="size-2.5" />
+                    </button>
+                  ) : null}
                   {attentionCount > 0 ? (
                     <span className="size-1.5 shrink-0 rounded-full bg-agent-question" />
                   ) : runningCount > 0 ? (
@@ -132,13 +186,19 @@ export function RequirementRail({
                     {reqTasks.filter((sub) => sub.status !== 'done').length}
                   </span>
                 </div>
-                <div className="flex items-center gap-1.5 text-3xs text-muted-foreground">
+                <button
+                  type="button"
+                  onClick={() => onSelectRequirement(req.id)}
+                  className="flex items-center gap-1.5 text-left text-3xs text-muted-foreground"
+                >
                   <span className="truncate font-mono">
-                    {req.branch || req.repoName || '待关联上下文'}
+                    {req.repoName && req.repoName !== req.name
+                      ? req.repoName
+                      : req.branch || '待关联上下文'}
                   </span>
                   {dormant ? <Clock className="ml-auto size-2.5 shrink-0" /> : null}
-                </div>
-              </button>
+                </button>
+              </div>
             )
           })
         )}

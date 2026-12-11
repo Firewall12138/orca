@@ -27,6 +27,7 @@ type OrchestrationWorkbenchPanelProps = {
   onViewModeChange: (mode: 'focus' | 'requirement') => void
   onSelectRequirement: (requirementId: string) => void
   onCreateRequirement: (input: { name?: string; rawContext?: string }) => Promise<void>
+  onRenameRequirement: (requirementId: string, name: string) => Promise<void>
   onCreateBigTask: (requirementId: string, title: string) => Promise<void>
   onRenameBigTask: (bigTaskId: string, title: string) => void
   onQuickAddSubtask: (bigTask: BigTaskItem) => void
@@ -132,6 +133,7 @@ export function OrchestrationWorkbenchPanel(
               activeRequirementId={activeRequirement?.id ?? null}
               onSelectRequirement={props.onSelectRequirement}
               onCreateRequirement={props.onCreateRequirement}
+              onRenameRequirement={props.onRenameRequirement}
             />
 
             <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
