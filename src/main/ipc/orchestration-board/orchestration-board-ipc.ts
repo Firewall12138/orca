@@ -29,6 +29,7 @@ import {
 } from '../../orchestration-board/orchestration-board-handoff'
 import {
   applyMemoryBackendProfile,
+  getMemoryBackendJobStatus,
   getMemoryBackendStatus,
   runMemoryAutoDream
 } from '../../orchestration-board/orchestration-board-memory'
@@ -166,6 +167,7 @@ export function registerOrchestrationBoardHandlers(runtime?: OrcaRuntimeService)
     provisionVocaloidBots(runtime?.bots, { overwriteSouls })
   )
   ipcMain.handle('orchestrationBoard:getMemoryStatus', () => getMemoryBackendStatus())
+  ipcMain.handle('orchestrationBoard:getMemoryJobStatus', () => getMemoryBackendJobStatus())
   ipcMain.handle(
     'orchestrationBoard:applyMemoryProfile',
     (

@@ -17,6 +17,7 @@ export type {
   FeishuQrStartResult,
   GitWorktreeInspectResult,
   MemoryAutoDreamResult,
+  MemoryBackendJobStatus,
   MemoryBackendSettings,
   MemoryBackendRuntimeStatus,
   MemoryEmbeddingProfile,

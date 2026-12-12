@@ -80,6 +80,18 @@ export type MemoryBackendRuntimeStatus = {
   activeL2Notes: number
 }
 
+export type MemoryBackendJobStatus = {
+  id: string | null
+  running: boolean
+  kind: 'reindex' | 'autodream' | null
+  profile?: MemoryEmbeddingProfile
+  model?: string
+  startedAt?: number
+  finishedAt?: number
+  ok?: boolean
+  message?: string
+}
+
 export type MemoryAutoDreamResult = {
   ok: boolean
   ran: boolean

@@ -18,6 +18,7 @@ import type {
 const EXPAND_HIDDEN_VALUE = '__expand_hidden_agents__'
 const DEFAULT_MODEL_VALUE = '__agent_default_model__'
 const DEFAULT_EFFORT_VALUE = '__model_default_effort__'
+const TRIGGER_CLASS = 'min-w-0 w-full'
 
 type EngineTriplePickerProps = {
   catalog: readonly AgentCatalogItem[]
@@ -128,13 +129,18 @@ export function EngineTriplePicker({
     <div
       className={cn(
         contextSizes
-          ? 'grid grid-cols-[minmax(82px,0.9fr)_minmax(112px,1.35fr)_minmax(68px,0.7fr)_minmax(62px,0.65fr)] gap-1.5'
-          : 'grid grid-cols-[minmax(84px,0.9fr)_minmax(120px,1.5fr)_minmax(76px,0.8fr)] gap-1.5',
+          ? 'grid min-w-0 w-full grid-cols-[minmax(96px,0.95fr)_minmax(144px,1.5fr)_minmax(76px,0.75fr)_minmax(82px,0.78fr)] gap-1.5'
+          : 'grid min-w-0 w-full grid-cols-[minmax(96px,0.95fr)_minmax(156px,1.65fr)_minmax(82px,0.8fr)] gap-1.5',
         className
       )}
     >
       <Select value={value.agent} onValueChange={handleAgentChange}>
-        <SelectTrigger size={triggerSize} density="compact" className="w-full" aria-label="Agent">
+        <SelectTrigger
+          size={triggerSize}
+          density="compact"
+          className={TRIGGER_CLASS}
+          aria-label="Agent"
+        >
           <SelectValue placeholder="Agent" />
         </SelectTrigger>
         <SelectContent>
@@ -157,7 +163,12 @@ export function EngineTriplePicker({
         disabled={models.length === 0}
         onValueChange={handleModelChange}
       >
-        <SelectTrigger size={triggerSize} density="compact" className="w-full" aria-label="模型">
+        <SelectTrigger
+          size={triggerSize}
+          density="compact"
+          className={TRIGGER_CLASS}
+          aria-label="模型"
+        >
           <SelectValue placeholder="模型" />
         </SelectTrigger>
         <SelectContent>
@@ -177,10 +188,20 @@ export function EngineTriplePicker({
         value={selectedEffortValue}
         disabled={efforts.length === 0}
         onValueChange={(effort) =>
-          onChange({ ...value, effort: effort === DEFAULT_EFFORT_VALUE ? '' : effort })
+          onChange({
+            agent: value.agent,
+            model: selectedModelValue === DEFAULT_MODEL_VALUE ? '' : selectedModelValue,
+            effort: effort === DEFAULT_EFFORT_VALUE ? '' : effort,
+            ...(contextSizes && selectedContextValue ? { contextSize: selectedContextValue } : {})
+          })
         }
       >
-        <SelectTrigger size={triggerSize} density="compact" className="w-full" aria-label="档位">
+        <SelectTrigger
+          size={triggerSize}
+          density="compact"
+          className={TRIGGER_CLASS}
+          aria-label="档位"
+        >
           <SelectValue placeholder="档位" />
         </SelectTrigger>
         <SelectContent>
@@ -199,19 +220,30 @@ export function EngineTriplePicker({
       {contextSizes ? (
         <Select
           value={selectedContextValue}
-          onValueChange={(contextSize) => onChange({ ...value, contextSize })}
+          onValueChange={(contextSize) =>
+            onChange({
+              agent: value.agent,
+              model: selectedModelValue === DEFAULT_MODEL_VALUE ? '' : selectedModelValue,
+              effort: selectedEffortValue === DEFAULT_EFFORT_VALUE ? '' : selectedEffortValue,
+              contextSize
+            })
+          }
         >
           <SelectTrigger
             size={triggerSize}
             density="compact"
-            className="w-full"
+            className={TRIGGER_CLASS}
             aria-label="上下文窗口"
           >
             <SelectValue placeholder="上下文" />
           </SelectTrigger>
           <SelectContent>
             {contextSizes.map((choice) => (
-              <SelectItem key={choice.value} value={choice.value}>
+              <SelectItem
+                key={choice.value}
+                value={choice.value}
+                description={choice.value === 'max' ? 'Max 长上下文' : '标准上下文'}
+              >
                 {choice.label}
               </SelectItem>
             ))}

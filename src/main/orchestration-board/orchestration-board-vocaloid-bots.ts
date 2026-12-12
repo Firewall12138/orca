@@ -5,9 +5,11 @@ import { TUI_AGENT_AUTO_PICK_ORDER } from '../../shared/agent-launch/catalog/tui
 import { BOT_AGENTS } from '../../shared/bots/bot-agents'
 import type { BotAgent } from '../../shared/bot-types'
 import { botFolderName } from '../../shared/bots/bot-folder-name'
-import type { BotLaunch } from '../../shared/bots/bot-launch'
+import { BotLaunchSchema, type BotLaunch } from '../../shared/bots/bot-launch'
+import type { EngineSelection } from '../../shared/orchestration-board/orchestration-board-types'
 import type { BotController } from '../bots/bot-controller'
 import { detectInstalledAgentsWithShellPathHydration } from '../preflight/installed-agent-detection'
+import { orchestrationBoardStore } from './orchestration-board-store'
 import { VOCALOID_BOT_SPECS, type VocaloidBotSpec } from './orchestration-board-vocaloid-souls'
 
 export type VocaloidProvisionResult = {
@@ -21,24 +23,48 @@ function resolveBotSoulPath(folderName: string): string {
   return join(homedir(), '.orca', 'bots', folderName, 'SOUL.md')
 }
 
-function buildSpecLaunch(spec: VocaloidBotSpec): BotLaunch | undefined {
-  if (!spec.model && !spec.effort) {
+function buildSpecLaunch(input: {
+  model?: string
+  effort?: string
+  contextSize?: string
+}): BotLaunch | undefined {
+  const model = input.model?.trim() || undefined
+  const effort = input.effort?.trim() || undefined
+  const contextSize = input.contextSize?.trim() || undefined
+  if (!model && !effort && !contextSize) {
     return undefined
   }
-  return {
-    ...(spec.model ? { model: spec.model } : {}),
-    ...(spec.effort ? { options: { effort: spec.effort } } : {})
+  const options: Record<string, string> = {
+    ...(effort ? { effort } : {}),
+    ...(contextSize ? { contextSize } : {})
   }
+  const candidate: BotLaunch = {
+    ...(model ? { model } : {}),
+    ...(Object.keys(options).length > 0 ? { options } : {})
+  }
+  return BotLaunchSchema.safeParse(candidate).success ? candidate : undefined
 }
 
 const BOT_AGENT_SET = new Set<string>(BOT_AGENTS)
 
 export function resolveVocaloidSpecTarget(
   spec: VocaloidBotSpec,
-  installedAgents: ReadonlySet<string>
+  installedAgents: ReadonlySet<string>,
+  overrideEngine?: EngineSelection
 ): { agent: BotAgent; launch: BotLaunch | undefined } {
-  if (installedAgents.size === 0 || installedAgents.has(spec.agent)) {
-    return { agent: spec.agent, launch: buildSpecLaunch(spec) }
+  const desiredAgent: BotAgent =
+    overrideEngine && BOT_AGENT_SET.has(overrideEngine.agent)
+      ? (overrideEngine.agent as BotAgent)
+      : spec.agent
+  const desiredLaunch = overrideEngine
+    ? buildSpecLaunch({
+        model: overrideEngine.model,
+        effort: overrideEngine.effort,
+        contextSize: overrideEngine.contextSize
+      })
+    : buildSpecLaunch(spec)
+  if (installedAgents.size === 0 || installedAgents.has(desiredAgent)) {
+    return { agent: desiredAgent, launch: desiredLaunch }
   }
   const fallback =
     TUI_AGENT_AUTO_PICK_ORDER.find(
@@ -47,7 +73,7 @@ export function resolveVocaloidSpecTarget(
   if (fallback) {
     return { agent: fallback as BotAgent, launch: undefined }
   }
-  return { agent: spec.agent, launch: buildSpecLaunch(spec) }
+  return { agent: desiredAgent, launch: desiredLaunch }
 }
 
 async function readTextSafe(filePath: string): Promise<string> {
@@ -72,10 +98,13 @@ export async function provisionVocaloidBots(
     () => [] as string[]
   )
   const installedAgents = new Set(installedList)
+  const boardState = await orchestrationBoardStore.getState().catch(() => null)
+  const rosterById = new Map((boardState?.vocaloidRoster ?? []).map((slot) => [slot.id, slot]))
   for (const spec of VOCALOID_BOT_SPECS) {
     const key = spec.name.trim().toLowerCase()
     const existing = existingByName.get(key)
-    const target = resolveVocaloidSpecTarget(spec, installedAgents)
+    const rosterSlot = rosterById.get(spec.rosterId)
+    const target = resolveVocaloidSpecTarget(spec, installedAgents, rosterSlot?.defaultEngine)
     const launch = target.launch
     if (!existing) {
       try {
@@ -101,16 +130,22 @@ export async function provisionVocaloidBots(
     const soulPath = resolveBotSoulPath(folder)
     const currentSoul = await readTextSafe(soulPath)
     const isPlaceholder = currentSoul.trim().length < 220 || currentSoul.includes('help debug')
+    const launchChanged =
+      Boolean(options.overwriteSouls) &&
+      (existing.agent !== target.agent ||
+        JSON.stringify(existing.launch ?? null) !== JSON.stringify(launch ?? null))
     const needsMetadataSync =
       existing.paused ||
       (!existing.launch && launch !== undefined) ||
+      launchChanged ||
       Boolean(options.overwriteSouls)
     if (options.overwriteSouls || isPlaceholder || needsMetadataSync) {
       try {
-        if (existing.paused || (!existing.launch && launch !== undefined)) {
+        if (existing.paused || (!existing.launch && launch !== undefined) || launchChanged) {
           await bots.update(existing.id, {
             paused: false,
-            ...(!existing.launch && launch ? { launch } : {})
+            ...(launchChanged ? { agent: target.agent, launch: launch ?? null } : {}),
+            ...(!launchChanged && !existing.launch && launch ? { launch } : {})
           })
         }
         if (options.overwriteSouls || isPlaceholder) {

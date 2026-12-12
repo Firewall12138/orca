@@ -41,6 +41,7 @@ export function BotPictureButton({
   const generating = useBotPictureGenerating(bot)
   const [open, setOpen] = useState(false)
   const [tipOpen, setTipOpen] = useState(false)
+  const [cropping, setCropping] = useState(false)
   // A host that sends Slack the drawn picture gives it the color and outfit too.
   const slackIcon = useBotHostHas(bot.hostId, BOTS_SLACK_ICON_RUNTIME_CAPABILITY)
   // The note is only for a mascot's color and outfit, which an older host's Slack icon leaves out; an
@@ -117,6 +118,21 @@ export function BotPictureButton({
         // A window too short for the open picker scrolls the card; any other fits it whole.
         wheelScroll
         className="flex w-80 flex-col"
+        onPointerDownOutside={(event) => {
+          if (cropping) {
+            event.preventDefault()
+          }
+        }}
+        onInteractOutside={(event) => {
+          if (cropping) {
+            event.preventDefault()
+          }
+        }}
+        onEscapeKeyDown={(event) => {
+          if (cropping) {
+            event.preventDefault()
+          }
+        }}
       >
         {/* The whole popover takes a dropped picture, so all of it is outlined while one is dragged;
             the padding keeps the picture and caption clear of its edges. */}
@@ -139,6 +155,7 @@ export function BotPictureButton({
             footer={slackNote}
             generate={face}
             onIntakeStart={picture.beginIntake}
+            onCropOpenChange={setCropping}
             onOpenSignIn={(openSettings) => {
               setOpen(false)
               openSettings()

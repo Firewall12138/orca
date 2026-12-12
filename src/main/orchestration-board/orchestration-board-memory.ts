@@ -1,13 +1,25 @@
+import { BrowserWindow, Notification } from 'electron'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type {
   MemoryAutoDreamResult,
+  MemoryBackendJobStatus,
   MemoryBackendRuntimeStatus,
   MemoryEmbeddingProfile
 } from '../../shared/orchestration-board/orchestration-board-types'
+import { showDesktopNotification } from '../notifications/desktop-notification'
+import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
 import { orchestrationBoardStore } from './orchestration-board-store'
+
+const MEMORY_JOB_CHANNEL = 'orchestrationBoard:memoryJobChanged'
+
+let currentMemoryJob: MemoryBackendJobStatus = {
+  id: null,
+  running: false,
+  kind: null
+}
 
 function memoryKitBin(): string {
   return join(homedir(), '.local', 'bin', 'memory-kit')
@@ -15,6 +27,46 @@ function memoryKitBin(): string {
 
 function basicMemoryConfigPath(): string {
   return join(homedir(), '.basic-memory', 'config.json')
+}
+
+function cleanMemoryCliError(stderr: string, stdout: string, fallback: string): string {
+  const lines = `${stdout}\n${stderr}`
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(
+      (line) =>
+        line.length > 0 &&
+        !(line.startsWith('Fetching ') && line.includes('files:')) &&
+        !line.includes('unauthenticated requests to the HF Hub') &&
+        !line.includes('Please set a HF_TOKEN')
+    )
+  const picked = lines.slice(-3).join(' · ')
+  return (picked || stderr || stdout || fallback).trim().slice(0, 320)
+}
+
+function broadcastMemoryJob(job: MemoryBackendJobStatus, status: MemoryBackendRuntimeStatus): void {
+  const payload = { job, status }
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+      win.webContents.send(MEMORY_JOB_CHANNEL, payload)
+    }
+  }
+}
+
+function notifyMemoryJobCompletion(title: string, body: string): void {
+  if (isBackgroundLaunch() || !Notification.isSupported()) {
+    return
+  }
+  try {
+    const notification = new Notification({ title, body })
+    void showDesktopNotification(notification)
+  } catch {
+    // Desktop notifications are best-effort; renderer toast still fires via IPC.
+  }
+}
+
+export function getMemoryBackendJobStatus(): MemoryBackendJobStatus {
+  return { ...currentMemoryJob }
 }
 
 export async function getMemoryBackendStatus(): Promise<MemoryBackendRuntimeStatus> {
@@ -71,7 +123,13 @@ export async function applyMemoryBackendProfile(input: {
   httpEndpoint: string
   rerankerEnabled: boolean
   reindex: boolean
-}): Promise<{ ok: boolean; status: MemoryBackendRuntimeStatus; message: string }> {
+}): Promise<{
+  ok: boolean
+  async?: boolean
+  status: MemoryBackendRuntimeStatus
+  job: MemoryBackendJobStatus
+  message: string
+}> {
   await orchestrationBoardStore.mutate((prev) => ({
     ...prev,
     memory: {
@@ -81,44 +139,121 @@ export async function applyMemoryBackendProfile(input: {
       rerankerEnabled: input.rerankerEnabled
     }
   }))
-  const args = [
+  const baseArgs = [
     'profile',
     input.embeddingProfile,
     '--reranker',
     input.rerankerEnabled ? 'on' : 'off'
   ]
   if (input.embeddingProfile === 'internal-http' && input.httpEndpoint.trim()) {
-    args.push('--endpoint', input.httpEndpoint.trim())
-  }
-  if (input.reindex) {
-    args.push('--reindex')
+    baseArgs.push('--endpoint', input.httpEndpoint.trim())
   }
   try {
-    const res = await runProcess({
+    const saveRes = await runProcess({
       program: memoryKitBin(),
-      args,
-      timeoutMs: input.reindex ? 120_000 : 12_000
+      args: baseArgs,
+      timeoutMs: 12_000
     })
     const status = await getMemoryBackendStatus()
-    if (res.code !== 0) {
+    if (saveRes.code !== 0) {
       return {
         ok: false,
         status,
-        message: (res.stderr || res.stdout || '切换记忆配置失败').trim().slice(0, 260)
+        job: getMemoryBackendJobStatus(),
+        message: cleanMemoryCliError(saveRes.stderr, saveRes.stdout, '切换记忆配置失败')
       }
     }
+    if (!input.reindex) {
+      return {
+        ok: true,
+        async: false,
+        status,
+        job: getMemoryBackendJobStatus(),
+        message: `已更新本机 Basic Memory 配置为 ${status.model}`
+      }
+    }
+    if (currentMemoryJob.running) {
+      return {
+        ok: true,
+        async: true,
+        status,
+        job: getMemoryBackendJobStatus(),
+        message: '已有向量索引重建任务正在后台执行，完成后将通知你'
+      }
+    }
+
+    const jobId = `mem-reindex-${Date.now().toString(36)}`
+    currentMemoryJob = {
+      id: jobId,
+      running: true,
+      kind: 'reindex',
+      profile: input.embeddingProfile,
+      model: status.model,
+      startedAt: Date.now(),
+      message: `正在后台应用 ${status.model} 并重建向量索引…`
+    }
+    broadcastMemoryJob(currentMemoryJob, status)
+
+    void (async () => {
+      let ok = false
+      let message = ''
+      try {
+        const reindexRes = await runProcess({
+          program: memoryKitBin(),
+          args: [...baseArgs, '--reindex'],
+          timeoutMs: 10 * 60_000
+        })
+        const latestStatus = await getMemoryBackendStatus()
+        if (reindexRes.code === 0) {
+          ok = true
+          message = `向量索引重建完成：已切换为 ${latestStatus.model}`
+        } else {
+          message = cleanMemoryCliError(reindexRes.stderr, reindexRes.stdout, '向量索引重建失败')
+        }
+        currentMemoryJob = {
+          ...currentMemoryJob,
+          id: jobId,
+          running: false,
+          finishedAt: Date.now(),
+          ok,
+          model: latestStatus.model,
+          message
+        }
+        broadcastMemoryJob(currentMemoryJob, latestStatus)
+        notifyMemoryJobCompletion(
+          ok ? 'Basic Memory 向量索引重建完成' : 'Basic Memory 向量索引重建失败',
+          message
+        )
+      } catch (error) {
+        const latestStatus = await getMemoryBackendStatus()
+        message = error instanceof Error ? error.message : String(error)
+        currentMemoryJob = {
+          ...currentMemoryJob,
+          id: jobId,
+          running: false,
+          finishedAt: Date.now(),
+          ok: false,
+          model: latestStatus.model,
+          message
+        }
+        broadcastMemoryJob(currentMemoryJob, latestStatus)
+        notifyMemoryJobCompletion('Basic Memory 向量索引重建失败', message)
+      }
+    })()
+
     return {
       ok: true,
+      async: true,
       status,
-      message: input.reindex
-        ? `已应用 ${status.model} 并完成向量索引重建`
-        : `已更新本机 Basic Memory 配置为 ${status.model}`
+      job: getMemoryBackendJobStatus(),
+      message: `配置已保存（${status.model}），正在后台重建向量索引，可关闭弹窗先处理其他任务`
     }
   } catch (error) {
     const status = await getMemoryBackendStatus()
     return {
       ok: false,
       status,
+      job: getMemoryBackendJobStatus(),
       message: error instanceof Error ? error.message : String(error)
     }
   }

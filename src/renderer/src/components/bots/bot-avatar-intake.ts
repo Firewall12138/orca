@@ -1,8 +1,15 @@
 // Every way a picture comes in (file chooser, paste, drop) ends as one Blob cropped to a 512 px PNG.
-import { BOT_AVATAR_SOURCE_TYPES, MAX_BOT_AVATAR_SOURCE_BYTES } from '../../../../shared/bot-avatar'
-import { BOT_AVATAR_TOO_SMALL } from '../../../../shared/bots/bot-avatar-square'
+import {
+  BOT_AVATAR_SOURCE_TYPES,
+  MAX_BOT_AVATAR_SOURCE_BYTES,
+  MIN_BOT_AVATAR_SOURCE_SIDE
+} from '../../../../shared/bot-avatar'
+import {
+  BOT_AVATAR_TOO_SMALL,
+  type BotAvatarCropRect
+} from '../../../../shared/bots/bot-avatar-square'
 import { avatarPngFromIcns, hasIcnsMagic } from './bot-avatar-icns'
-import { squareAvatarPng } from './bot-avatar-upload'
+import { croppedAvatarPng, squareAvatarPng } from './bot-avatar-upload'
 
 /** Why a pasted or dropped picture was not used. */
 export type BotAvatarIntakeError = 'too_big' | 'type' | 'too_small'
@@ -30,6 +37,51 @@ export function isAvatarDrag(types: readonly string[] | null | undefined): boole
 export function droppedAvatarSource(data: DataTransfer | null): Blob | null {
   const files = Array.from(data?.files ?? [])
   return files.find((entry) => entry.type.startsWith('image/')) ?? files[0] ?? null
+}
+
+export type PreparedAvatarCropSource = {
+  blob: Blob
+  width: number
+  height: number
+}
+
+/** Validates and decodes an image Blob (including `.icns`) before opening the crop dialog. */
+export async function prepareAvatarCropSource(blob: Blob): Promise<PreparedAvatarCropSource> {
+  if (blob.size > MAX_BOT_AVATAR_SOURCE_BYTES) {
+    throw new BotAvatarIntakeFailure('too_big')
+  }
+  try {
+    const source = BOT_AVATAR_SOURCE_TYPES.has(blob.type) ? blob : await icnsPngSource(blob)
+    if (source.type && !BOT_AVATAR_SOURCE_TYPES.has(source.type)) {
+      throw new Error('bot_avatar_type')
+    }
+    const bitmap = await createImageBitmap(source)
+    try {
+      const side = Math.min(bitmap.width, bitmap.height)
+      if (side < MIN_BOT_AVATAR_SOURCE_SIDE) {
+        throw new Error(BOT_AVATAR_TOO_SMALL)
+      }
+      return { blob: source, width: bitmap.width, height: bitmap.height }
+    } finally {
+      bitmap.close()
+    }
+  } catch (error) {
+    const tooSmall = error instanceof Error && error.message === BOT_AVATAR_TOO_SMALL
+    throw new BotAvatarIntakeFailure(tooSmall ? 'too_small' : 'type')
+  }
+}
+
+/** A cropped 512 px square PNG (base64) from a prepared source Blob. */
+export async function avatarPngFromCropSource(
+  blob: Blob,
+  crop: BotAvatarCropRect
+): Promise<string> {
+  try {
+    return await croppedAvatarPng(blob, crop)
+  } catch (error) {
+    const tooSmall = error instanceof Error && error.message === BOT_AVATAR_TOO_SMALL
+    throw new BotAvatarIntakeFailure(tooSmall ? 'too_small' : 'type')
+  }
 }
 
 /** A square 512 px PNG (base64) from any image Blob, or a failure naming why not. */

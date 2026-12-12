@@ -1,5 +1,9 @@
 import { ipcRenderer } from 'electron'
-import type { OrchestrationBoardState } from '../../../shared/orchestration-board/orchestration-board-types'
+import type {
+  MemoryBackendJobStatus,
+  MemoryBackendRuntimeStatus,
+  OrchestrationBoardState
+} from '../../../shared/orchestration-board/orchestration-board-types'
 import type { PreloadApi } from '../../api-types'
 
 export const orchestrationBoardApi = {
@@ -32,6 +36,7 @@ export const orchestrationBoardApi = {
   provisionVocaloidBots: (overwriteSouls) =>
     ipcRenderer.invoke('orchestrationBoard:provisionVocaloidBots', overwriteSouls),
   getMemoryStatus: () => ipcRenderer.invoke('orchestrationBoard:getMemoryStatus'),
+  getMemoryJobStatus: () => ipcRenderer.invoke('orchestrationBoard:getMemoryJobStatus'),
   applyMemoryProfile: (input) => ipcRenderer.invoke('orchestrationBoard:applyMemoryProfile', input),
   runAutoDream: (force) => ipcRenderer.invoke('orchestrationBoard:runAutoDream', force),
   onStateChanged: (callback) => {
@@ -59,5 +64,13 @@ export const orchestrationBoardApi = {
     const listener = (_event: Electron.IpcRendererEvent, expanded: boolean) => callback(expanded)
     ipcRenderer.on('orchestrationBoard:captureExpandedChanged', listener)
     return () => ipcRenderer.removeListener('orchestrationBoard:captureExpandedChanged', listener)
+  },
+  onMemoryJobChanged: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      payload: { job: MemoryBackendJobStatus; status: MemoryBackendRuntimeStatus }
+    ) => callback(payload)
+    ipcRenderer.on('orchestrationBoard:memoryJobChanged', listener)
+    return () => ipcRenderer.removeListener('orchestrationBoard:memoryJobChanged', listener)
   }
 } satisfies PreloadApi['orchestrationBoard']

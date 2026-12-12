@@ -1,6 +1,10 @@
 // An uploaded picture, cropped square from its center and scaled to Slack's 512 px, as base64 PNG.
 import { BOT_AVATAR_SIZE } from '../../../../shared/bot-avatar'
-import { drawSquareBotAvatar, fitBotAvatarPng } from '../../../../shared/bots/bot-avatar-square'
+import {
+  drawSquareBotAvatar,
+  fitBotAvatarPng,
+  type BotAvatarCropRect
+} from '../../../../shared/bots/bot-avatar-square'
 import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '../../../../shared/remote-runtime/paired-request-budget'
 import { decodeBase64Bytes } from '@/lib/base64-bytes'
 import { blobToBase64 } from '@/lib/clipboard/images/image-blob-png'
@@ -9,17 +13,25 @@ import { pictureTint, rememberPictureTint } from './avatar-picture-tint'
 // A paired server closes the connection on a larger request; 1 KB is left for the bot id and revision.
 const PAIRED_HOST_AVATAR_MAX_BASE64_CHARS = PAIRED_REQUEST_PARAMS_MAX_BYTES - 1024
 
+export function croppedAvatarPng(file: Blob, crop?: BotAvatarCropRect): Promise<string> {
+  return withSquareAvatar(
+    file,
+    async (square) => {
+      // Read once here, where the pixels are at hand, so nothing reads the picture again to tint by it.
+      const tint = pictureTint(
+        square.getImageData(0, 0, BOT_AVATAR_SIZE, BOT_AVATAR_SIZE).data,
+        BOT_AVATAR_SIZE
+      )
+      const base64 = await pngBase64(square.canvas)
+      rememberPictureTint(base64, tint)
+      return base64
+    },
+    crop
+  )
+}
+
 export function squareAvatarPng(file: Blob): Promise<string> {
-  return withSquareAvatar(file, async (square) => {
-    // Read once here, where the pixels are at hand, so nothing reads the picture again to tint by it.
-    const tint = pictureTint(
-      square.getImageData(0, 0, BOT_AVATAR_SIZE, BOT_AVATAR_SIZE).data,
-      BOT_AVATAR_SIZE
-    )
-    const base64 = await pngBase64(square.canvas)
-    rememberPictureTint(base64, tint)
-    return base64
-  })
+  return croppedAvatarPng(file)
 }
 
 /** `png` as one request to a paired host can carry it: softened when its base64 is over that limit. */
@@ -34,11 +46,12 @@ export async function pairedHostAvatarPng(png: string): Promise<string> {
 
 async function withSquareAvatar<T>(
   file: Blob,
-  consume: (square: CanvasRenderingContext2D) => Promise<T>
+  consume: (square: CanvasRenderingContext2D) => Promise<T>,
+  crop?: BotAvatarCropRect
 ): Promise<T> {
   const bitmap = await createImageBitmap(file)
   try {
-    const context = drawSquareBotAvatar(bitmap, bitmap.width, bitmap.height)
+    const context = drawSquareBotAvatar(bitmap, bitmap.width, bitmap.height, crop)
     try {
       return await consume(context)
     } finally {

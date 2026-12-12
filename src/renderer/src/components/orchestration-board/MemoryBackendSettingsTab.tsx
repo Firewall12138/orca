@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import type {
+  MemoryBackendJobStatus,
   MemoryBackendRuntimeStatus,
   MemoryEmbeddingProfile,
   OrchestrationBoardState
@@ -30,18 +31,32 @@ export function MemoryBackendSettingsTab({
 }: MemoryBackendSettingsTabProps): React.JSX.Element {
   const [newRedline, setNewRedline] = useState('')
   const [runtimeStatus, setRuntimeStatus] = useState<MemoryBackendRuntimeStatus | null>(null)
+  const [jobStatus, setJobStatus] = useState<MemoryBackendJobStatus>({
+    id: null,
+    running: false,
+    kind: null
+  })
   const [applying, setApplying] = useState(false)
   const [dreaming, setDreaming] = useState(false)
 
   useEffect(() => {
     let cancelled = false
-    void window.api.orchestrationBoard.getMemoryStatus().then((status) => {
+    void Promise.all([
+      window.api.orchestrationBoard.getMemoryStatus(),
+      window.api.orchestrationBoard.getMemoryJobStatus()
+    ]).then(([status, job]) => {
       if (!cancelled) {
         setRuntimeStatus(status)
+        setJobStatus(job)
       }
+    })
+    const unsubscribe = window.api.orchestrationBoard.onMemoryJobChanged(({ job, status }) => {
+      setJobStatus(job)
+      setRuntimeStatus(status)
     })
     return () => {
       cancelled = true
+      unsubscribe()
     }
   }, [])
 
@@ -59,8 +74,15 @@ export function MemoryBackendSettingsTab({
         reindex
       })
       setRuntimeStatus(res.status)
+      if (res.job) {
+        setJobStatus(res.job)
+      }
       if (res.ok) {
-        toast.success(res.message)
+        if (res.async) {
+          toast.info(res.message)
+        } else {
+          toast.success(res.message)
+        }
       } else {
         toast.error(res.message)
       }
@@ -113,6 +135,16 @@ export function MemoryBackendSettingsTab({
           </p>
         ) : null}
 
+        {jobStatus.running ? (
+          <div className="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-2.5 py-2 text-2xs text-foreground">
+            <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+            <span className="min-w-0 flex-1">
+              正在后台重建向量索引（{jobStatus.model || state.memory.embeddingProfile}
+              ），可关闭弹窗继续处理其他任务，完成后将自动通知。
+            </span>
+          </div>
+        ) : null}
+
         <div className="grid grid-cols-2 gap-2.5">
           <div className="flex flex-col gap-1">
             <Label variant="settings">Embedding Profile</Label>
@@ -122,15 +154,28 @@ export function MemoryBackendSettingsTab({
                 updateMemory({ embeddingProfile: val as MemoryEmbeddingProfile })
               }
             >
-              <SelectTrigger size="sm" density="compact" className="w-full">
+              <SelectTrigger size="sm" density="compact" className="min-w-0 w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="multilingual-e5-small">
+                <SelectItem
+                  value="bge-zh"
+                  description="512 维 · ~90MB · 中文提问 + 中英混排笔记推荐"
+                >
+                  中文专项（BAAI/bge-small-zh-v1.5）
+                </SelectItem>
+                <SelectItem
+                  value="multilingual-e5-small"
+                  description="384 维 · ~220MB · 均衡轻量多语言"
+                >
                   多语言轻量（paraphrase-multilingual-MiniLM）
                 </SelectItem>
-                <SelectItem value="bge-zh">中文专项（BAAI/bge-small-zh-v1.5）</SelectItem>
-                <SelectItem value="bge-m3">多语言高召回（multilingual-e5-large）</SelectItem>
+                <SelectItem
+                  value="bge-m3"
+                  description="1024 维 · ~2.2GB · 多语言高召回，首次下载较慢"
+                >
+                  多语言高召回（multilingual-e5-large）
+                </SelectItem>
                 <SelectItem value="internal-http">公司内网 HTTP Embedding API</SelectItem>
               </SelectContent>
             </Select>
@@ -184,7 +229,7 @@ export function MemoryBackendSettingsTab({
               type="button"
               variant="secondary"
               size="xs"
-              disabled={applying}
+              disabled={applying || jobStatus.running}
               onClick={() => void handleApplyProfile(false)}
             >
               仅保存配置
@@ -193,11 +238,11 @@ export function MemoryBackendSettingsTab({
               type="button"
               variant="default"
               size="xs"
-              disabled={applying}
+              disabled={applying || jobStatus.running}
               onClick={() => void handleApplyProfile(true)}
             >
-              {applying ? <RefreshCw className="size-3 animate-spin" /> : null}
-              应用并重建索引
+              {applying || jobStatus.running ? <RefreshCw className="size-3 animate-spin" /> : null}
+              {jobStatus.running ? '后台重建中…' : '应用并重建索引'}
             </Button>
           </div>
         </div>

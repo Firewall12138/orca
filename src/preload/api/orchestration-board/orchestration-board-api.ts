@@ -6,6 +6,7 @@ import type {
   FeishuQrStartResult,
   GitWorktreeInspectResult,
   MemoryAutoDreamResult,
+  MemoryBackendJobStatus,
   MemoryBackendRuntimeStatus,
   MemoryEmbeddingProfile,
   OrchestrationBoardState,
@@ -74,16 +75,26 @@ export type OrchestrationBoardApi = {
     errors: string[]
   }>
   getMemoryStatus: () => Promise<MemoryBackendRuntimeStatus>
+  getMemoryJobStatus: () => Promise<MemoryBackendJobStatus>
   applyMemoryProfile: (input: {
     embeddingProfile: MemoryEmbeddingProfile
     httpEndpoint: string
     rerankerEnabled: boolean
     reindex: boolean
-  }) => Promise<{ ok: boolean; status: MemoryBackendRuntimeStatus; message: string }>
+  }) => Promise<{
+    ok: boolean
+    async?: boolean
+    status: MemoryBackendRuntimeStatus
+    job?: MemoryBackendJobStatus
+    message: string
+  }>
   runAutoDream: (force: boolean) => Promise<MemoryAutoDreamResult>
   onStateChanged: (listener: (state: OrchestrationBoardState) => void) => () => void
   onOpenMainBoard: (listener: () => void) => () => void
   onToggleBoard: (listener: () => void) => () => void
   onToggleInbox: (listener: () => void) => () => void
   onCaptureExpandedChanged: (listener: (expanded: boolean) => void) => () => void
+  onMemoryJobChanged: (
+    listener: (payload: { job: MemoryBackendJobStatus; status: MemoryBackendRuntimeStatus }) => void
+  ) => () => void
 }

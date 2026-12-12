@@ -54,6 +54,7 @@ export function NewBotPictureButton({
   const { line } = intake
   const showReading = submitted && intake.reading && !readOnly
   const [open, setOpen] = useState(false)
+  const [cropping, setCropping] = useState(false)
   // Create closes the popover for good, so one that fails doesn't bring it back.
   if (disabled && open) {
     setOpen(false)
@@ -129,6 +130,21 @@ export function NewBotPictureButton({
             // A window too short for the open picker scrolls the card; any other fits it whole.
             wheelScroll
             className="flex w-[min(20rem,var(--new-bot-picture-width),var(--radix-popover-content-available-width))] flex-col"
+            onPointerDownOutside={(event) => {
+              if (cropping) {
+                event.preventDefault()
+              }
+            }}
+            onInteractOutside={(event) => {
+              if (cropping) {
+                event.preventDefault()
+              }
+            }}
+            onEscapeKeyDown={(event) => {
+              if (cropping) {
+                event.preventDefault()
+              }
+            }}
           >
             {/* The whole popover takes a dropped picture, so all of it is outlined while one is dragged. */}
             {/* 16 px to what shows: the carousel adds 4 px above the picture, the action row 6 px below its text. */}
@@ -150,6 +166,7 @@ export function NewBotPictureButton({
                 descriptionDraft={picture.descriptionDraft}
                 intake={intake}
                 generate={generate}
+                onCropOpenChange={setCropping}
                 onOpenSignIn={(openSettings) => {
                   setOpen(false)
                   if (onLeaveForSettings) {

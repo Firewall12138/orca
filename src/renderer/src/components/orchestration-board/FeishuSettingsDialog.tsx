@@ -63,7 +63,7 @@ export function FeishuSettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => (!next ? onClose() : undefined)}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>编排配置、飞书桥接与角色槽位</DialogTitle>
           <DialogDescription>
@@ -95,7 +95,7 @@ export function FeishuSettingsDialog({
           <TabsContent value="roster" className="mt-3">
             <div className="mb-2.5 flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/25 px-3 py-2 text-2xs text-muted-foreground">
               <span>
-                一键补齐并写入全部 8 位 Vocaloid 系统机器人及其角色设定（保留 Miku 自定义头像）。
+                一键补齐并同步全部 8 位 Vocaloid 系统机器人、角色设定与默认引擎（保留自定义头像）。
               </span>
               <Button
                 type="button"
@@ -108,17 +108,25 @@ export function FeishuSettingsDialog({
                 同步 8 位机器人
               </Button>
             </div>
-            <div className="scrollbar-sleek flex max-h-[54vh] flex-col gap-2 overflow-y-auto pr-1">
+            <div className="scrollbar-sleek flex max-h-[56vh] flex-col gap-2 overflow-x-hidden overflow-y-auto pr-1">
               {state.vocaloidRoster.map((bot) => (
                 <div
                   key={bot.id}
-                  className="flex flex-col gap-2 rounded-lg border border-border bg-card p-2.5 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-card p-2.5"
                 >
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-2xs text-muted-foreground">#{bot.order}</span>
-                    <span className="text-xs font-medium text-foreground">{bot.name}</span>
-                    <Badge variant="compactMuted">{bot.roleLabel}</Badge>
-                    <Badge variant="compactOutline">
+                  <div className="flex min-w-0 items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="shrink-0 font-mono text-2xs text-muted-foreground">
+                        #{bot.order}
+                      </span>
+                      <span className="truncate text-xs font-medium text-foreground">
+                        {bot.name}
+                      </span>
+                      <Badge variant="compactMuted" className="shrink-0">
+                        {bot.roleLabel}
+                      </Badge>
+                    </div>
+                    <Badge variant="compactOutline" className="shrink-0">
                       {bot.status === 'active' ? '常驻' : '待命'}
                     </Badge>
                   </div>
@@ -128,7 +136,7 @@ export function FeishuSettingsDialog({
                     value={bot.defaultEngine}
                     onChange={(next) => updateBotEngine(bot.id, next)}
                     compact
-                    className="sm:w-[360px]"
+                    className="w-full"
                   />
                 </div>
               ))}

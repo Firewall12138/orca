@@ -91,7 +91,7 @@ function RichConfirmDialogBody({
 
   return (
     <Dialog open={Boolean(request)} onOpenChange={(open) => (!open ? onClose() : undefined)}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{request.title}</DialogTitle>
           <DialogDescription>{request.description}</DialogDescription>

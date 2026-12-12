@@ -53,5 +53,16 @@ describe('VOCALOID_BOT_SPECS', () => {
       agent: 'trae',
       launch: { model: 'gpt-6.2-sol', options: { effort: 'xhigh' } }
     })
+    expect(
+      resolveVocaloidSpecTarget(miku, new Set(['trae', 'codex']), {
+        agent: 'trae',
+        model: 'glm-5.4',
+        effort: 'max',
+        contextSize: 'max'
+      })
+    ).toEqual({
+      agent: 'trae',
+      launch: { model: 'glm-5.4', options: { effort: 'max', contextSize: 'max' } }
+    })
   })
 })

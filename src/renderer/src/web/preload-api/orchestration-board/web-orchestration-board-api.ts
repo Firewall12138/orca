@@ -59,6 +59,12 @@ export function createWebOrchestrationBoardApi(): PreloadApi['orchestrationBoard
         rerankerModel: 'jinaai/jina-reranker-v2-base-multilingual',
         activeL2Notes: 0
       }),
+    getMemoryJobStatus: () =>
+      Promise.resolve({
+        id: null,
+        running: false,
+        kind: null
+      }),
     applyMemoryProfile: () =>
       Promise.resolve({
         ok: false,
@@ -85,6 +91,7 @@ export function createWebOrchestrationBoardApi(): PreloadApi['orchestrationBoard
     onOpenMainBoard: () => () => {},
     onToggleBoard: () => () => {},
     onToggleInbox: () => () => {},
-    onCaptureExpandedChanged: () => () => {}
+    onCaptureExpandedChanged: () => () => {},
+    onMemoryJobChanged: () => () => {}
   }
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
-import { ImageUp, Sparkles } from 'lucide-react'
+import { Crop, ImageUp, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -16,6 +16,8 @@ import {
   type BotAvatarIntake
 } from './use-bot-avatar-intake'
 import { BotPictureCarousel, type BotPictureFace } from './BotPictureCarousel'
+import { BotAvatarCropDialog } from './BotAvatarCropDialog'
+import { useBotAvatarCrop } from './use-bot-avatar-crop'
 import {
   GenerateField,
   GenerateFaceTile,
@@ -93,7 +95,8 @@ export function BotPicturePicker({
   footer,
   generate: sharedFace,
   onIntakeStart,
-  onOpenSignIn
+  onOpenSignIn,
+  onCropOpenChange
 }: {
   value: BotPictureValue
   custom: BotPictureCustom | null
@@ -122,6 +125,8 @@ export function BotPicturePicker({
   onIntakeStart?: () => () => void
   /** Closes the host popover or dialog before navigating to Settings › Accounts for sign-in. */
   onOpenSignIn?: (open: () => void) => void
+  /** Notifies host popovers while the crop dialog is open so outside clicks don't unmount it. */
+  onCropOpenChange?: (open: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -144,7 +149,15 @@ export function BotPicturePicker({
     onTake: onIntakeStart
   })
   const intake = sharedIntake ?? ownIntake
-  const outlinePicker = useBotAvatarIntakeHost(rootRef, intake)
+  const crop = useBotAvatarCrop({
+    onDismissIntake: () => intake.dismiss(),
+    onCropOpenChange
+  })
+  const hostIntake: BotAvatarIntake = {
+    ...intake,
+    take: (blob) => crop.openFromBlob(blob, () => setGenerating(false))
+  }
+  const outlinePicker = useBotAvatarIntakeHost(rootRef, hostIntake)
   // Desktop only: a paired web or phone client has no local agents to run.
   const withGenerate = avatarGenerationApi() !== null
   // Reopening the popover after signing in (or when the shared face stayed mounted) picks up ready agents.
@@ -203,14 +216,17 @@ export function BotPicturePicker({
     setGenerating(false)
   }
   const { line } = intake
+  const effectiveLine = crop.feedback ?? line
   const dropping = line.kind === 'drop'
   const outfitsId = useId()
   const [outfitsOpen, setOutfitsOpen] = useState(false)
   const dressable = Boolean(onOutfitChange) && !generating && pictureTakesLook(value, custom)
+  const canCropCurrent = showingCustom && Boolean(custom.src) && !custom.mascot
   const select = (key: PictureFaceKey | undefined): void => {
     // Choosing a picture is the newest action, so one still being read is dropped.
-    if (key !== undefined || line.kind === 'error') {
+    if (key !== undefined || effectiveLine.kind === 'error') {
       intake.dismiss()
+      crop.clearFeedback()
     }
     if (key === CUSTOM_FACE) {
       onChange({ kind: 'custom' })
@@ -220,9 +236,10 @@ export function BotPicturePicker({
   }
   const uploadLine = (
     <BotPictureIntakeLine
-      line={line}
+      line={effectiveLine}
       onUndo={() => {
         intake.dismiss()
+        crop.clearFeedback()
         // An undo isn't an intake turn, so a run still going is stopped here instead.
         if (face.run.kind === 'running') {
           face.cancel()
@@ -248,6 +265,17 @@ export function BotPicturePicker({
           })}
         </TooltipContent>
       </Tooltip>
+      {canCropCurrent ? (
+        <Button
+          type="button"
+          variant="disclosure"
+          size="xs"
+          onClick={() => crop.openFromSrc(custom?.src, () => setGenerating(false))}
+        >
+          <Crop />
+          {t('bots.avatar.crop.button', 'Crop')}
+        </Button>
+      ) : null}
       {withGenerate ? (
         <Button
           type="button"
@@ -343,11 +371,27 @@ export function BotPicturePicker({
             const file = event.currentTarget.files?.[0]
             event.currentTarget.value = ''
             if (file) {
-              intake.take(file)
+              crop.openFromBlob(file, () => setGenerating(false))
             }
           }}
         />
       </div>
+      <BotAvatarCropDialog
+        source={crop.source}
+        onCancel={crop.cancel}
+        onConfirm={(png) => {
+          if (crop.source) {
+            crop.rememberSource(crop.source)
+          }
+          crop.cancel()
+          setGenerating(false)
+          intake.claim()
+          onUpload(png, showingCustom ? custom.after : mascotIndex)
+          if (onUndo !== undefined) {
+            crop.markSaved()
+          }
+        }}
+      />
       {footer?.(generating)}
     </TooltipProvider>
   )

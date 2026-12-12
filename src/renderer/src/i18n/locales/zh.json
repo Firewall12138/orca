@@ -32640,6 +32640,19 @@
         "closeAnytime": "可随时关闭",
         "failedFor": "无法为 {{name}} 生成头像",
         "needsAgent": "需要登录 Codex 或 Grok。"
+      },
+      "crop": {
+        "button": "裁剪",
+        "title": "裁剪头像",
+        "description": "拖拽调整构图，滚轮或滑块缩放。",
+        "canvasLabel": "头像裁剪取景框",
+        "preview": "预览",
+        "zoom": "缩放",
+        "zoomIn": "放大",
+        "zoomOut": "缩小",
+        "reset": "重置",
+        "cancel": "取消",
+        "apply": "应用头像"
       }
     },
     "section": {

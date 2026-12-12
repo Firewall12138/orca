@@ -36,6 +36,7 @@ export function OrchestrationBoardRootHost(): React.JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const overlayStateRef = useRef({ boardOpen, inboxOpen, topSurface })
   overlayStateRef.current = { boardOpen, inboxOpen, topSurface }
+  const notifiedMemoryJobRef = useRef<string | null>(null)
 
   const ctrl = useOrchestrationBoardController({
     onMinimizeBoard: () => setBoardOpen(false)
@@ -99,6 +100,17 @@ export function OrchestrationBoardRootHost(): React.JSX.Element {
     })
     const unsubscribeToggleBoard = window.api.orchestrationBoard.onToggleBoard(toggleBoard)
     const unsubscribeToggleInbox = window.api.orchestrationBoard.onToggleInbox(toggleInbox)
+    const unsubscribeMemoryJob = window.api.orchestrationBoard.onMemoryJobChanged(({ job }) => {
+      if (job.running || !job.id || notifiedMemoryJobRef.current === job.id) {
+        return
+      }
+      notifiedMemoryJobRef.current = job.id
+      if (job.ok) {
+        toast.success(job.message || 'Basic Memory 向量索引重建完成')
+      } else {
+        toast.error(job.message || 'Basic Memory 向量索引重建失败')
+      }
+    })
     return () => {
       registerOrchestrationOverlayCloseHandler(null)
       removeAppKeyListener('keydown', onAppKeyDown)
@@ -108,6 +120,7 @@ export function OrchestrationBoardRootHost(): React.JSX.Element {
       unsubscribeOpenBoard()
       unsubscribeToggleBoard()
       unsubscribeToggleInbox()
+      unsubscribeMemoryJob()
     }
   }, [])
 

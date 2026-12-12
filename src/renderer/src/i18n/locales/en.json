@@ -30429,6 +30429,19 @@
         "face": "Generate a picture",
         "agent": "Generate with {{agent}}",
         "needsAgent": "Needs Codex or Grok signed in."
+      },
+      "crop": {
+        "button": "Crop",
+        "title": "Crop picture",
+        "description": "Drag to reposition, scroll or use the slider to zoom.",
+        "canvasLabel": "Avatar crop frame",
+        "preview": "Preview",
+        "zoom": "Zoom",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "reset": "Reset",
+        "cancel": "Cancel",
+        "apply": "Apply"
       }
     },
     "linear": {
