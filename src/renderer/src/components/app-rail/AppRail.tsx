@@ -25,6 +25,7 @@ import {
 } from './app-rail-list-state'
 import { ActivityRailButton } from './ActivityRailButton'
 import { OrchestrationBoardRailButton } from './OrchestrationBoardRailButton'
+import { SessionTrashRailButton } from '../session-trash/SessionTrashRailButton'
 import { RevealCurrentRailButton } from './RevealCurrentRailButton'
 import { WorkspaceBoardRailButton } from './WorkspaceBoardRailButton'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
@@ -148,6 +149,7 @@ export function AppRail({
     partition.more ? 'more' : 'customize',
     ...(revealCurrentShown ? (['revealCurrent'] as const) : []),
     ...(workspaceBoardShown ? (['workspaceBoard'] as const) : []),
+    'sessionTrash',
     'account'
   ]
   const shownCurrentDestination =
@@ -422,6 +424,7 @@ export function AppRail({
           {workspaceBoardShown ? (
             <WorkspaceBoardRailButton tabStop={tabStopItem === 'workspaceBoard'} />
           ) : null}
+          <SessionTrashRailButton tabStop={tabStopItem === 'sessionTrash'} />
           <AppRailAccountMenu
             help={help}
             milestones={milestones}

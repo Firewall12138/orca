@@ -26,6 +26,7 @@ import type { AutomationsApi } from './api/automations/automation-api'
 import type { BrowserApi } from './api/browser/browser-api'
 import type { ChromeBridgeApi } from './api/browser/chrome-bridge-api'
 import type { OrchestrationBoardApi } from './api/orchestration-board/orchestration-board-api'
+import type { SessionTrashApi } from './api/session-trash/session-trash-api'
 import type { CliApi } from './api/cli-install/cli-install-api'
 import type { OrcaUninstallApi } from './api/orca-uninstall/orca-uninstall-api'
 import type { CrashReportsApi, FeedbackApi } from './api/diagnostics/crash-report-api'
@@ -170,6 +171,7 @@ export type PreloadApi = {
   browser: BrowserApi
   chromeBridge: ChromeBridgeApi
   orchestrationBoard: OrchestrationBoardApi
+  sessionTrash: SessionTrashApi
   browserPasswords: BrowserPasswordsApi
   emulator: EmulatorApi
   hooks: HooksApi

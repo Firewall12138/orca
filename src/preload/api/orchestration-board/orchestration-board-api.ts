@@ -79,4 +79,7 @@ export type OrchestrationBoardApi = {
   runAutoDream: (force: boolean) => Promise<MemoryAutoDreamResult>
   onStateChanged: (listener: (state: OrchestrationBoardState) => void) => () => void
   onOpenMainBoard: (listener: () => void) => () => void
+  onToggleBoard: (listener: () => void) => () => void
+  onToggleInbox: (listener: () => void) => () => void
+  onCaptureExpandedChanged: (listener: (expanded: boolean) => void) => () => void
 }

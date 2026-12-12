@@ -1,6 +1,7 @@
 import { LayoutGrid } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { cn } from '@/lib/class-names'
 import { isMacPlatform } from './orchestration-board-events'
 
@@ -84,7 +85,9 @@ export function OrchestrationBoardFloatingTrigger({
     moved: boolean
   } | null>(null)
 
-  const shortcutText = isMacPlatform() ? '⌘⇧K' : 'Ctrl+Shift+K'
+  const shortcutText =
+    useOptionalShortcutLabel('orchestrationBoard.toggle') ??
+    (isMacPlatform() ? '⌘⇧K' : 'Ctrl+Shift+K')
 
   useEffect(() => {
     const onResize = () => setPos((prev) => clampPos(prev))

@@ -217,5 +217,23 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     conflictGroups: ['global', 'tabs', 'botItem'],
     searchKeywords: ['shortcut', 'bot', 'item', 'items', 'next', 'down'],
     defaultBindings: platformBindings(['Mod+Alt+ArrowDown'])
+  },
+  {
+    id: 'orchestrationBoard.toggle',
+    title: 'Toggle Orchestration Board',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'orchestration', 'board', 'kanban', '看板', '编排'],
+    defaultBindings: platformBindings(['Mod+Shift+K']),
+    allowInTerminal: true
+  },
+  {
+    id: 'orchestrationInbox.toggle',
+    title: 'Toggle Orchestration Inbox',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'orchestration', 'inbox', 'staging', '待办', '浮窗'],
+    defaultBindings: platformBindings(['Mod+Shift+L']),
+    allowInTerminal: true
   }
 ]

@@ -30,6 +30,8 @@ export type WindowShortcutAction =
   | { type: 'forceReload' }
   | { type: 'toggleWorktreePalette' }
   | { type: 'toggleFloatingTerminal' }
+  | { type: 'toggleOrchestrationBoard' }
+  | { type: 'toggleOrchestrationInbox' }
   | { type: 'toggleLeftSidebar' }
   | { type: 'toggleRightSidebar' }
   | { type: 'openQuickOpen' }
@@ -181,16 +183,16 @@ export function resolveWindowShortcutAction(
     return { type: 'toggleFloatingTerminal' }
   }
 
-  if (keybindingMatchesAction('zoom.in', input, platform, keybindings, options)) {
-    return { type: 'zoom', direction: 'in' }
-  }
-
-  if (keybindingMatchesAction('zoom.out', input, platform, keybindings, options)) {
-    return { type: 'zoom', direction: 'out' }
-  }
-
-  if (keybindingMatchesAction('zoom.reset', input, platform, keybindings, options)) {
-    return { type: 'zoom', direction: 'reset' }
+  for (const [id, action] of [
+    ['orchestrationBoard.toggle', { type: 'toggleOrchestrationBoard' }],
+    ['orchestrationInbox.toggle', { type: 'toggleOrchestrationInbox' }],
+    ['zoom.in', { type: 'zoom', direction: 'in' }],
+    ['zoom.out', { type: 'zoom', direction: 'out' }],
+    ['zoom.reset', { type: 'zoom', direction: 'reset' }]
+  ] as const) {
+    if (keybindingMatchesAction(id, input, platform, keybindings, options)) {
+      return action
+    }
   }
 
   if (keybindingMatchesAction('app.settings', input, platform, keybindings, options)) {
@@ -289,6 +291,10 @@ export function getWindowShortcutActionId(action: WindowShortcutAction): Keybind
       return 'worktree.palette'
     case 'toggleFloatingTerminal':
       return 'floatingTerminal.toggle'
+    case 'toggleOrchestrationBoard':
+      return 'orchestrationBoard.toggle'
+    case 'toggleOrchestrationInbox':
+      return 'orchestrationInbox.toggle'
     case 'toggleLeftSidebar':
       return 'sidebar.left.toggle'
     case 'toggleRightSidebar':

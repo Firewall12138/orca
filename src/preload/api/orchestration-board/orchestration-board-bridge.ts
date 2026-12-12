@@ -42,5 +42,20 @@ export const orchestrationBoardApi = {
     const listener = () => callback()
     ipcRenderer.on('orchestrationBoard:openMainBoard', listener)
     return () => ipcRenderer.removeListener('orchestrationBoard:openMainBoard', listener)
+  },
+  onToggleBoard: (callback) => {
+    const listener = () => callback()
+    ipcRenderer.on('orchestrationBoard:toggleBoard', listener)
+    return () => ipcRenderer.removeListener('orchestrationBoard:toggleBoard', listener)
+  },
+  onToggleInbox: (callback) => {
+    const listener = () => callback()
+    ipcRenderer.on('orchestrationBoard:toggleInbox', listener)
+    return () => ipcRenderer.removeListener('orchestrationBoard:toggleInbox', listener)
+  },
+  onCaptureExpandedChanged: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, expanded: boolean) => callback(expanded)
+    ipcRenderer.on('orchestrationBoard:captureExpandedChanged', listener)
+    return () => ipcRenderer.removeListener('orchestrationBoard:captureExpandedChanged', listener)
   }
 } satisfies PreloadApi['orchestrationBoard']

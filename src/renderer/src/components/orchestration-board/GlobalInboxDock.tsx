@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
+import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { cn } from '@/lib/class-names'
 import type {
   OrchestrationBoardState,
@@ -16,6 +17,9 @@ import { ingestFilesToAttachments } from './RichInputAttachmentBar'
 
 type GlobalInboxDockProps = {
   open: boolean
+  boardOpen?: boolean
+  elevated?: boolean
+  onFocusSurface?: () => void
   onOpenChange: (open: boolean) => void
   state: OrchestrationBoardState
   onAddCard: (input: {
@@ -37,6 +41,9 @@ type GlobalInboxDockProps = {
 /** Physically decoupled right-edge Inbox Dock: closed edge is a live OS Dropzone; open panel has vertical tabs + stationary zero-teleport cards. */
 export function GlobalInboxDock({
   open,
+  boardOpen = false,
+  elevated = false,
+  onFocusSurface,
   onOpenChange,
   state,
   onAddCard,
@@ -52,6 +59,7 @@ export function GlobalInboxDock({
   const [activeTab, setActiveTab] = useState<'unsorted' | string>('unsorted')
   const [edgeDragOver, setEdgeDragOver] = useState(false)
   const [hoveredTab, setHoveredTab] = useState<string | null>(null)
+  const inboxShortcut = useOptionalShortcutLabel('orchestrationInbox.toggle')
 
   const unsortedCount = state.stagingCards.filter((card) => card.requirementId === null).length
   const recognizedCount = state.stagingCards.filter(
@@ -95,18 +103,21 @@ export function GlobalInboxDock({
         onDrop={(event) => void handleExternalDrop(event)}
         className="fixed top-1/2 right-0 z-[46] flex -translate-y-1/2 flex-col items-end gap-1.5"
       >
-        <button
-          type="button"
-          onClick={() => window.dispatchEvent(new CustomEvent(TOGGLE_ORCHESTRATION_BOARD_EVENT))}
-          className="flex flex-col items-center gap-1 rounded-l-lg border border-r-0 border-floating-border bg-card px-1.5 py-2.5 text-muted-foreground shadow-floating transition-colors hover:bg-accent hover:text-foreground"
-          aria-label="打开多需求编排看板"
-        >
-          <LayoutGrid className="size-3.5" />
-          <span className="text-3xs font-medium [writing-mode:vertical-rl]">看板</span>
-        </button>
+        {!boardOpen ? (
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent(TOGGLE_ORCHESTRATION_BOARD_EVENT))}
+            className="flex flex-col items-center gap-1 rounded-l-lg border border-r-0 border-floating-border bg-card px-1.5 py-2.5 text-muted-foreground shadow-floating transition-colors hover:bg-accent hover:text-foreground"
+            aria-label="打开多需求编排看板"
+          >
+            <LayoutGrid className="size-3.5" />
+            <span className="text-3xs font-medium [writing-mode:vertical-rl]">看板</span>
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={() => onOpenChange(true)}
+          title={inboxShortcut ? `待办收件箱 (${inboxShortcut})` : '待办收件箱'}
           className={cn(
             'flex flex-col items-center gap-1.5 rounded-l-lg border border-r-0 border-floating-border bg-card px-1.5 py-3 text-muted-foreground shadow-floating transition-colors hover:bg-accent hover:text-foreground',
             edgeDragOver && 'border-ring bg-accent px-2.5 text-foreground ring-1 ring-ring'
@@ -130,7 +141,11 @@ export function GlobalInboxDock({
   return (
     <aside
       data-orchestration-inbox-dock
-      className="fixed top-14 right-0 z-[46] flex h-[min(78vh,700px)] w-[min(476px,calc(100vw-24px))] flex-col overflow-hidden rounded-l-xl border border-r-0 border-floating-border bg-card text-card-foreground shadow-[0_4px_12px_rgba(0,0,0,0.16),0_20px_54px_rgba(0,0,0,0.28)] dark:shadow-[0_8px_20px_rgba(0,0,0,0.35),0_24px_64px_rgba(0,0,0,0.52)]"
+      onPointerDownCapture={() => onFocusSurface?.()}
+      className={cn(
+        'fixed top-14 right-0 flex h-[min(78vh,700px)] w-[min(476px,calc(100vw-24px))] flex-col overflow-hidden rounded-l-xl border border-r-0 border-floating-border bg-card text-card-foreground shadow-floating',
+        elevated ? 'z-[48]' : 'z-[46]'
+      )}
     >
       <header className="flex items-center gap-2 border-b border-border px-3 py-2">
         <span className="text-xs font-semibold text-foreground">待办收件箱</span>

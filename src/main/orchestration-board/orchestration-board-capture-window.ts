@@ -1,17 +1,20 @@
 import { app, BrowserWindow } from 'electron'
 import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
-import { desktopPreloadPath, desktopRendererHtmlPath } from '../window/desktop-bundle-paths'
+import { desktopPreloadPath } from '../window/desktop-bundle-paths'
 import { sharedPreloadWindowArguments } from '../window/shared-preload-window-arguments'
 import {
+  attachCaptureCloseGuards,
   computeOutsideCaptureBounds,
   configureMacFloatingPanel,
   isMacOrcaAppFrontmost,
+  loadCaptureSurface,
   orderMacFloatingPanelFront,
   startMacWorkspaceMonitor
 } from './macos-floating-panel'
 import { orchestrationBoardStore } from './orchestration-board-store'
 
 const OPEN_BOARD_CHANNEL = 'orchestrationBoard:openMainBoard'
+const CAPTURE_EXPANDED_CHANNEL = 'orchestrationBoard:captureExpandedChanged'
 
 let captureWindow: BrowserWindow | null = null
 let watchersInstalled = false
@@ -19,18 +22,13 @@ let captureExpanded = false
 let customCaptureY: number | null = null
 let manualRevealPinned = false
 let captureReady = false
+let appQuitting = false
 const watchedWindows = new WeakSet<BrowserWindow>()
 let reconcileTimer: ReturnType<typeof setInterval> | null = null
 
-function loadCaptureSurface(win: BrowserWindow): void {
-  if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
-    void win.loadURL(
-      `${process.env.ELECTRON_RENDERER_URL}/index.html?surface=orchestration-capture`
-    )
-  } else {
-    void win.loadFile(desktopRendererHtmlPath('index.html'), {
-      query: { surface: 'orchestration-capture' }
-    })
+function notifyCaptureExpanded(win: BrowserWindow | null, expanded: boolean): void {
+  if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) {
+    win.webContents.send(CAPTURE_EXPANDED_CHANNEL, expanded)
   }
 }
 
@@ -121,8 +119,14 @@ function createCaptureWindow(): BrowserWindow {
     }
   })
   applyMacDesktopFloatPolicy(win)
+  attachCaptureCloseGuards(win, {
+    isQuitting: () => appQuitting,
+    onCollapse: () => setOutsideCaptureExpanded(false),
+    onHide: () => hideOutsideCaptureWindow()
+  })
   win.webContents.once('did-finish-load', () => {
     captureReady = true
+    notifyCaptureExpanded(win, captureExpanded)
     if (!win.isDestroyed() && (!isOrcaActivelyInForeground() || manualRevealPinned)) {
       void syncOutsideCaptureWindowVisibility(false)
     }
@@ -159,6 +163,7 @@ export async function revealOutsideCaptureNow(expanded = false): Promise<void> {
       setTimeout(resolve, 1200)
     })
   }
+  notifyCaptureExpanded(captureWindow, captureExpanded)
   showCaptureOverlay(captureWindow, expanded, true)
 }
 
@@ -167,6 +172,7 @@ export function setOutsideCaptureExpanded(expanded: boolean): void {
   if (!captureWindow || captureWindow.isDestroyed()) {
     return
   }
+  notifyCaptureExpanded(captureWindow, expanded)
   showCaptureOverlay(captureWindow, expanded, false)
 }
 
@@ -193,6 +199,7 @@ export function hideOutsideCaptureWindow(): void {
   captureExpanded = false
   manualRevealPinned = false
   if (captureWindow && !captureWindow.isDestroyed()) {
+    notifyCaptureExpanded(captureWindow, false)
     captureWindow.setBounds(computeCaptureBounds(false), false)
     captureWindow.hide()
   }
@@ -271,6 +278,7 @@ export function installOutsideCaptureFocusWatchers(): void {
     attachWindowWatchers(win)
   })
   app.on('before-quit', () => {
+    appQuitting = true
     if (reconcileTimer) {
       clearInterval(reconcileTimer)
       reconcileTimer = null

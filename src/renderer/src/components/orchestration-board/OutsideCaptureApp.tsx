@@ -21,18 +21,36 @@ export function OutsideCaptureApp(): React.JSX.Element {
     void window.api.orchestrationBoard
       .getState()
       .then((s) => setStagingCount(s.stagingCards.length))
+      .catch(() => undefined)
     const unsubscribe = window.api.orchestrationBoard.onStateChanged((s) =>
       setStagingCount(s.stagingCards.length)
     )
+    const unsubscribeExpanded = window.api.orchestrationBoard.onCaptureExpandedChanged((next) =>
+      setExpanded(next)
+    )
+    const onResize = () => {
+      if (window.innerWidth < 200) {
+        setExpanded(false)
+      }
+    }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      const isCloseChord =
+        (event.metaKey || event.ctrlKey) &&
+        !event.shiftKey &&
+        !event.altKey &&
+        event.key.toLowerCase() === 'w'
+      if (event.key === 'Escape' || isCloseChord) {
+        event.preventDefault()
         setExpanded(false)
         void window.api.orchestrationBoard.setCaptureExpanded(false)
       }
     }
+    window.addEventListener('resize', onResize)
     window.addEventListener('keydown', onKeyDown)
     return () => {
       unsubscribe()
+      unsubscribeExpanded()
+      window.removeEventListener('resize', onResize)
       window.removeEventListener('keydown', onKeyDown)
     }
   }, [])
@@ -139,14 +157,14 @@ export function OutsideCaptureApp(): React.JSX.Element {
           onPointerMove={moveVertical}
           onPointerUp={endVerticalMove}
           onPointerCancel={endVerticalMove}
-          className="flex cursor-ns-resize items-center justify-center rounded-l-md border border-r-0 border-floating-border bg-card/90 px-2 py-0.5 text-muted-foreground shadow-floating hover:bg-accent hover:text-foreground"
+          className="flex cursor-ns-resize items-center justify-center rounded-l-md border border-r-0 border-border bg-card px-2 py-0.5 text-muted-foreground shadow-floating ring-1 ring-foreground/15 hover:bg-accent hover:text-foreground"
         >
           <GripHorizontal className="size-3" />
         </div>
         <button
           type="button"
           onClick={() => void window.api.orchestrationBoard.openMainBoard()}
-          className="flex flex-col items-center gap-1 rounded-l-lg border border-r-0 border-floating-border bg-card px-2 py-2 text-muted-foreground shadow-floating transition-colors hover:bg-accent hover:text-foreground"
+          className="flex flex-col items-center gap-1 rounded-l-lg border border-r-0 border-border bg-card px-2 py-2 text-foreground shadow-floating ring-1 ring-foreground/15 transition-colors hover:bg-accent"
           aria-label="打开 Orca 编排看板"
         >
           <LayoutGrid className="size-3.5" />
@@ -155,7 +173,7 @@ export function OutsideCaptureApp(): React.JSX.Element {
           type="button"
           onClick={() => toggleExpanded(true)}
           className={cn(
-            'flex flex-col items-center gap-1 rounded-l-lg border border-r-0 border-floating-border bg-card px-2 py-2.5 text-muted-foreground shadow-floating transition-colors hover:bg-accent hover:text-foreground',
+            'flex flex-col items-center gap-1 rounded-l-lg border border-r-0 border-border bg-card px-2 py-2.5 text-foreground shadow-floating ring-1 ring-foreground/15 transition-colors hover:bg-accent',
             dragOver && 'border-ring bg-accent text-foreground ring-1 ring-ring'
           )}
           aria-label="展开快速捕获"
@@ -184,7 +202,7 @@ export function OutsideCaptureApp(): React.JSX.Element {
       onDragLeave={() => setDragOver(false)}
       onDrop={(event) => void handlePillDrop(event)}
       className={cn(
-        'flex h-screen w-screen flex-col rounded-xl border border-floating-border bg-card p-3 text-card-foreground shadow-floating select-none',
+        'flex h-screen w-screen flex-col overflow-hidden rounded-xl border border-border bg-card p-3 text-card-foreground shadow-floating ring-1 ring-foreground/15 select-none',
         dragOver && 'border-ring ring-1 ring-ring'
       )}
     >
@@ -195,11 +213,14 @@ export function OutsideCaptureApp(): React.JSX.Element {
         onPointerCancel={endVerticalMove}
         className="mb-2 flex cursor-ns-resize items-center justify-between gap-2 text-2xs text-muted-foreground"
       >
-        <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-          <GripHorizontal className="size-3.5 text-muted-foreground" />
-          Orca 桌面快速捕获
+        <span className="inline-flex min-w-0 items-center gap-1.5 truncate font-medium text-foreground">
+          <GripHorizontal className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="truncate">快速待办捕获</span>
         </span>
-        <div className="flex items-center gap-1" onPointerDown={(event) => event.stopPropagation()}>
+        <div
+          className="flex shrink-0 items-center gap-1"
+          onPointerDown={(event) => event.stopPropagation()}
+        >
           <Button
             type="button"
             variant="ghost-muted"

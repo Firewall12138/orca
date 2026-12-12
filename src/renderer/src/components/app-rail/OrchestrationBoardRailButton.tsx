@@ -2,6 +2,7 @@ import { LayoutGrid } from 'lucide-react'
 import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { TOGGLE_ORCHESTRATION_BOARD_EVENT } from '@/components/orchestration-board/orchestration-board-events'
+import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import {
   APP_RAIL_ICON_SIZE,
   APP_RAIL_ICON_STROKE_WIDTH,
@@ -12,10 +13,9 @@ import {
 export function OrchestrationBoardRailButton({ tabStop }: { tabStop: boolean }): React.JSX.Element {
   const t = useTranslate()
   const label = t('auto.components.status.bar.StatusBar.orchestrationBoard', 'Orchestration Board')
+  const shortcut = useOptionalShortcutLabel('orchestrationBoard.toggle')
   return (
-    <RailItem
-      tooltip={`${label} (${navigator.userAgent.includes('Mac') ? '⌘⇧K' : 'Ctrl+Shift+K'})`}
-    >
+    <RailItem tooltip={shortcut ? `${label} (${shortcut})` : label}>
       <AppRailButton
         itemId="orchestrationBoard"
         icon={

@@ -131,6 +131,20 @@ export function forwardGuestShortcutInput(
     return true
   }
 
+  if (action?.type === 'toggleOrchestrationBoard') {
+    event.preventDefault()
+    const renderer = resolveRenderer(browserTabId)
+    renderer?.send('orchestrationBoard:toggleBoard')
+    return true
+  }
+
+  if (action?.type === 'toggleOrchestrationInbox') {
+    event.preventDefault()
+    const renderer = resolveRenderer(browserTabId)
+    renderer?.send('orchestrationBoard:toggleInbox')
+    return true
+  }
+
   if (keybindingMatchesAction('tab.previousRecent', input, process.platform, keybindings)) {
     event.preventDefault()
     const renderer = resolveRenderer(browserTabId)

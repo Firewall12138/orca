@@ -19,6 +19,7 @@ import { createWebAppApi } from './preload-api/app/web-app-api'
 import { createBrowserApi, createEmulatorApi } from './preload-api/browser/web-browser-api'
 import { createWebChromeBridgeApi } from './preload-api/browser/web-chrome-bridge-api'
 import { createWebOrchestrationBoardApi } from './preload-api/orchestration-board/web-orchestration-board-api'
+import { createWebSessionTrashApi } from './preload-api/session-trash/web-session-trash-api'
 import { createCliApi } from './preload-api/host-capabilities/web-cli-api'
 import { createWebDiagnosticsApi } from './preload-api/diagnostics/web-diagnostics-api'
 import { withFallback } from './preload-api/web-fallback-api'
@@ -105,6 +106,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     browser: createBrowserApi(),
     chromeBridge: createWebChromeBridgeApi(),
     orchestrationBoard: createWebOrchestrationBoardApi(),
+    sessionTrash: createWebSessionTrashApi(),
     emulator: createEmulatorApi(),
     gh: createGitHubApi(),
     gl: createGitLabApi(),

@@ -80,6 +80,9 @@ export function createWebOrchestrationBoardApi(): PreloadApi['orchestrationBoard
         message: '桌面端可用'
       }),
     onStateChanged: () => () => {},
-    onOpenMainBoard: () => () => {}
+    onOpenMainBoard: () => () => {},
+    onToggleBoard: () => () => {},
+    onToggleInbox: () => () => {},
+    onCaptureExpandedChanged: () => () => {}
   }
 }

@@ -244,14 +244,14 @@ export function BotRowLineText({
       <>
         <BotRowPlaceLabel place={line.place} />
         {' · '}
-        {line.text}
+        {stripInlineMarkdownForToc(line.text)}
       </>
     )
   }
   if (line?.kind === 'replying' && line.place) {
     return <ReplyingAtLabel place={line.place} />
   }
-  return <>{line ? lineText(t, line, now) : (fallback ?? '')}</>
+  return <>{stripInlineMarkdownForToc(line ? lineText(t, line, now) : (fallback ?? ''))}</>
 }
 
 /** The hover card's copy of the row's line, whole and with markdown stripped. */

@@ -1,5 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { shortcutPlatform } from '@/app-shell/chrome/app-window-chrome'
+import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+import { useAppStore } from '@/store/index'
 import type { SubtaskItem } from '../../../../shared/orchestration-board/orchestration-board-types'
 import { ArchiveVaultDialog } from './ArchiveVaultDialog'
 import { ExternalWaitDialog } from './ExternalWaitDialog'
@@ -8,9 +12,11 @@ import { GlobalInboxDock } from './GlobalInboxDock'
 import { OrchestrationBoardFloatingTrigger } from './OrchestrationBoardFloatingTrigger'
 import { buildBoardDragConfirmHandlers } from './orchestration-board-confirm-handlers'
 import {
-  isOrchestrationBoardShortcut,
+  handleOrchestrationGlobalShortcut,
   OPEN_ORCHESTRATION_INBOX_EVENT,
-  TOGGLE_ORCHESTRATION_BOARD_EVENT
+  registerOrchestrationOverlayCloseHandler,
+  TOGGLE_ORCHESTRATION_BOARD_EVENT,
+  TOGGLE_ORCHESTRATION_INBOX_EVENT
 } from './orchestration-board-events'
 import { OrchestrationWorkbenchPanel } from './OrchestrationWorkbenchPanel'
 import { RichConfirmDialog, type RichConfirmRequest } from './RichConfirmDialog'
@@ -20,6 +26,7 @@ import { useOrchestrationBoardController } from './use-orchestration-board-contr
 export function OrchestrationBoardRootHost(): React.JSX.Element {
   const [boardOpen, setBoardOpen] = useState(false)
   const [inboxOpen, setInboxOpen] = useState(false)
+  const [topSurface, setTopSurface] = useState<'board' | 'inbox'>('board')
   const [maximized, setMaximized] = useState(false)
   const [selectedSubtaskId, setSelectedSubtaskId] = useState<string | null>(null)
   const [confirmReq, setConfirmReq] = useState<RichConfirmRequest | null>(null)
@@ -27,31 +34,80 @@ export function OrchestrationBoardRootHost(): React.JSX.Element {
   const [waitsOpen, setWaitsOpen] = useState(false)
   const [bindingWaitSubtask, setBindingWaitSubtask] = useState<SubtaskItem | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const overlayStateRef = useRef({ boardOpen, inboxOpen, topSurface })
+  overlayStateRef.current = { boardOpen, inboxOpen, topSurface }
 
   const ctrl = useOrchestrationBoardController({
     onMinimizeBoard: () => setBoardOpen(false)
   })
 
   useEffect(() => {
-    const onToggleBoard = () => setBoardOpen((prev) => !prev)
-    const onOpenInbox = () => setInboxOpen(true)
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (isOrchestrationBoardShortcut(event)) {
-        event.preventDefault()
-        setBoardOpen((prev) => !prev)
+    const toggleBoard = () => {
+      const next = !overlayStateRef.current.boardOpen
+      setBoardOpen(next)
+      if (next) {
+        setTopSurface('board')
       }
     }
-    window.addEventListener(TOGGLE_ORCHESTRATION_BOARD_EVENT, onToggleBoard)
-    window.addEventListener(OPEN_ORCHESTRATION_INBOX_EVENT, onOpenInbox)
-    window.addEventListener('keydown', onKeyDown)
+    const toggleInbox = () => {
+      const next = !overlayStateRef.current.inboxOpen
+      setInboxOpen(next)
+      if (next) {
+        setTopSurface('inbox')
+      }
+    }
+    const openInbox = () => {
+      setInboxOpen(true)
+      setTopSurface('inbox')
+    }
+    const closeTopmost = (): boolean => {
+      const cur = overlayStateRef.current
+      if (!cur.boardOpen && !cur.inboxOpen) {
+        return false
+      }
+      if (cur.inboxOpen && (!cur.boardOpen || cur.topSurface === 'inbox')) {
+        setInboxOpen(false)
+        return true
+      }
+      if (cur.boardOpen) {
+        setBoardOpen(false)
+        return true
+      }
+      return false
+    }
+    const onAppKeyDown = (event: KeyboardEvent) => {
+      if (
+        handleOrchestrationGlobalShortcut(
+          event,
+          shortcutPlatform,
+          useAppStore.getState().keybindings,
+          isModalBackdropShown()
+        )
+      ) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+      }
+    }
+    registerOrchestrationOverlayCloseHandler(closeTopmost)
+    addAppKeyListener('keydown', onAppKeyDown, { first: true })
+    window.addEventListener(TOGGLE_ORCHESTRATION_BOARD_EVENT, toggleBoard)
+    window.addEventListener(OPEN_ORCHESTRATION_INBOX_EVENT, openInbox)
+    window.addEventListener(TOGGLE_ORCHESTRATION_INBOX_EVENT, toggleInbox)
     const unsubscribeOpenBoard = window.api.orchestrationBoard.onOpenMainBoard(() => {
       setBoardOpen(true)
+      setTopSurface('board')
     })
+    const unsubscribeToggleBoard = window.api.orchestrationBoard.onToggleBoard(toggleBoard)
+    const unsubscribeToggleInbox = window.api.orchestrationBoard.onToggleInbox(toggleInbox)
     return () => {
-      window.removeEventListener(TOGGLE_ORCHESTRATION_BOARD_EVENT, onToggleBoard)
-      window.removeEventListener(OPEN_ORCHESTRATION_INBOX_EVENT, onOpenInbox)
-      window.removeEventListener('keydown', onKeyDown)
+      registerOrchestrationOverlayCloseHandler(null)
+      removeAppKeyListener('keydown', onAppKeyDown)
+      window.removeEventListener(TOGGLE_ORCHESTRATION_BOARD_EVENT, toggleBoard)
+      window.removeEventListener(OPEN_ORCHESTRATION_INBOX_EVENT, openInbox)
+      window.removeEventListener(TOGGLE_ORCHESTRATION_INBOX_EVENT, toggleInbox)
       unsubscribeOpenBoard()
+      unsubscribeToggleBoard()
+      unsubscribeToggleInbox()
     }
   }, [])
 
@@ -81,6 +137,8 @@ export function OrchestrationBoardRootHost(): React.JSX.Element {
         activeRequirement={ctrl.activeRequirement}
         unlinkedCards={ctrl.unlinkedCards}
         maximized={maximized}
+        elevated={topSurface === 'board'}
+        onFocusSurface={() => setTopSurface('board')}
         onToggleMaximized={() => setMaximized((prev) => !prev)}
         onClose={() => setBoardOpen(false)}
         onViewModeChange={(viewMode) => void ctrl.mutate((prev) => ({ ...prev, viewMode }))}
@@ -153,7 +211,15 @@ export function OrchestrationBoardRootHost(): React.JSX.Element {
 
       <GlobalInboxDock
         open={inboxOpen}
-        onOpenChange={setInboxOpen}
+        boardOpen={boardOpen}
+        elevated={topSurface === 'inbox'}
+        onFocusSurface={() => setTopSurface('inbox')}
+        onOpenChange={(next) => {
+          setInboxOpen(next)
+          if (next) {
+            setTopSurface('inbox')
+          }
+        }}
         state={ctrl.state}
         onAddCard={ctrl.addStagingCard}
         onDispatchTextToMiku={async ({ text, attachments }) => {

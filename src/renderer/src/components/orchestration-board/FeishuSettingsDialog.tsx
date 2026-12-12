@@ -18,6 +18,7 @@ import type {
 import { EngineTriplePicker } from './EngineTriplePicker'
 import { FeishuBridgeSettingsTab } from './FeishuBridgeSettingsTab'
 import { MemoryBackendSettingsTab } from './MemoryBackendSettingsTab'
+import { OrchestrationShortcutSettingsTab } from './OrchestrationShortcutSettingsTab'
 
 type FeishuSettingsDialogProps = {
   open: boolean
@@ -74,6 +75,7 @@ export function FeishuSettingsDialog({
             <TabsTrigger value="feishu">飞书桥接</TabsTrigger>
             <TabsTrigger value="roster">Vocaloid 8 槽位</TabsTrigger>
             <TabsTrigger value="memory">记忆后端与红线</TabsTrigger>
+            <TabsTrigger value="shortcuts">快捷键</TabsTrigger>
           </TabsList>
 
           <TabsContent value="feishu" className="mt-3">
@@ -128,6 +130,10 @@ export function FeishuSettingsDialog({
 
           <TabsContent value="memory" className="mt-3">
             <MemoryBackendSettingsTab state={state} onCommitState={onCommitState} />
+          </TabsContent>
+
+          <TabsContent value="shortcuts" className="mt-3">
+            <OrchestrationShortcutSettingsTab />
           </TabsContent>
         </Tabs>
       </DialogContent>

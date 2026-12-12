@@ -3,7 +3,6 @@ import { useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/class-names'
-import { FloatingTerminalResizeHandles } from '../floating-terminal/geometry/FloatingTerminalResizeHandles'
 import type { DashboardCard } from '../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type {
   BigTaskItem,
@@ -17,6 +16,7 @@ import { FocusOverviewSection } from './FocusOverviewSection'
 import { OrchestrationWorkbenchHeader } from './OrchestrationWorkbenchHeader'
 import { RequirementRail } from './RequirementRail'
 import { useWorkbenchFloatingBounds } from './use-workbench-floating-bounds'
+import { WorkbenchResizeHandles } from './WorkbenchResizeHandles'
 
 type OrchestrationWorkbenchPanelProps = {
   open: boolean
@@ -24,6 +24,8 @@ type OrchestrationWorkbenchPanelProps = {
   activeRequirement: RequirementItem | null
   unlinkedCards: readonly DashboardCard[]
   maximized: boolean
+  elevated?: boolean
+  onFocusSurface?: () => void
   onToggleMaximized: () => void
   onClose: () => void
   onViewModeChange: (mode: 'focus' | 'requirement') => void
@@ -104,9 +106,11 @@ export function OrchestrationWorkbenchPanel(
   return (
     <div
       data-orchestration-workbench-panel
+      onPointerDownCapture={() => props.onFocusSurface?.()}
       className={cn(
-        'fixed z-[45] flex flex-col overflow-hidden rounded-xl border border-floating-border bg-card text-card-foreground shadow-floating',
-        maximized && 'inset-3'
+        'fixed flex flex-col overflow-hidden rounded-xl border border-floating-border bg-card text-card-foreground shadow-floating',
+        props.elevated ? 'z-[47]' : 'z-[45]',
+        maximized && 'top-3 bottom-3 left-3 right-11'
       )}
       style={
         maximized
@@ -120,7 +124,7 @@ export function OrchestrationWorkbenchPanel(
       }
     >
       {!maximized ? (
-        <FloatingTerminalResizeHandles
+        <WorkbenchResizeHandles
           bounds={floating.bounds}
           onPreviewBounds={floating.previewBounds}
           onCommitBounds={floating.commitBounds}

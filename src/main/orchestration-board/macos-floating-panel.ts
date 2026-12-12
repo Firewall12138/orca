@@ -1,11 +1,52 @@
 import { app, screen, type BrowserWindow } from 'electron'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
+import { desktopRendererHtmlPath } from '../window/desktop-bundle-paths'
 
 export const CAPTURE_PILL_WIDTH = 62
 export const CAPTURE_PILL_HEIGHT = 164
 export const CAPTURE_EXPANDED_WIDTH = 392
 export const CAPTURE_EXPANDED_HEIGHT = 252
+
+export function loadCaptureSurface(win: BrowserWindow): void {
+  if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
+    void win.loadURL(
+      `${process.env.ELECTRON_RENDERER_URL}/index.html?surface=orchestration-capture`
+    )
+  } else {
+    void win.loadFile(desktopRendererHtmlPath('index.html'), {
+      query: { surface: 'orchestration-capture' }
+    })
+  }
+}
+
+export function attachCaptureCloseGuards(
+  win: BrowserWindow,
+  callbacks: {
+    isQuitting: () => boolean
+    onCollapse: () => void
+    onHide: () => void
+  }
+): void {
+  win.webContents.on('before-input-event', (event, input) => {
+    if (
+      input.type === 'keyDown' &&
+      (input.meta || input.control) &&
+      !input.shift &&
+      !input.alt &&
+      input.key.toLowerCase() === 'w'
+    ) {
+      event.preventDefault()
+      callbacks.onCollapse()
+    }
+  })
+  win.on('close', (event) => {
+    if (!callbacks.isQuitting()) {
+      event.preventDefault()
+      callbacks.onHide()
+    }
+  })
+}
 
 export function computeOutsideCaptureBounds(input: {
   expanded: boolean

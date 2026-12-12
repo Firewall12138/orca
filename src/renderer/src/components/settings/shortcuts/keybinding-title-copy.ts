@@ -58,6 +58,10 @@ const STATIC_TITLE_COPY = {
     translate('keybindings.title.3e3a2d18d4', 'Maximize floating workspace panel'),
   'floatingWorkspace.minimize': () =>
     translate('keybindings.title.746ff0c872', 'Minimize floating workspace panel'),
+  'orchestrationBoard.toggle': () =>
+    translate('keybindings.title.orchestrationBoardToggle', 'Toggle orchestration board'),
+  'orchestrationInbox.toggle': () =>
+    translate('keybindings.title.orchestrationInboxToggle', 'Toggle orchestration inbox'),
   'zoom.in': () => translate('keybindings.title.f233164080', 'Zoom in'),
   'zoom.out': () => translate('keybindings.title.2b20f1f14a', 'Zoom out'),
   'zoom.reset': () => translate('keybindings.title.bb3beaeef6', 'Reset size'),

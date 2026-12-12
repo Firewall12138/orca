@@ -57,6 +57,8 @@ export type KeybindingActionId =
   | 'floatingTerminal.toggle'
   | 'floatingWorkspace.maximize'
   | 'floatingWorkspace.minimize'
+  | 'orchestrationBoard.toggle'
+  | 'orchestrationInbox.toggle'
   | 'zoom.in'
   | 'zoom.out'
   | 'zoom.reset'

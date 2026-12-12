@@ -82,6 +82,11 @@ const OrchestrationBoardRootHost = lazy(() =>
     default: module.OrchestrationBoardRootHost
   }))
 )
+const SessionTrashRootHost = lazy(() =>
+  import('../components/session-trash/SessionTrashRootHost').then((module) => ({
+    default: module.SessionTrashRootHost
+  }))
+)
 
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
 export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
@@ -374,6 +379,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
       <Suspense fallback={null}>
         <OverlayBoundary boundaryId="overlay.orchestration-board">
           <OrchestrationBoardRootHost />
+        </OverlayBoundary>
+      </Suspense>
+      <Suspense fallback={null}>
+        <OverlayBoundary boundaryId="overlay.session-trash">
+          <SessionTrashRootHost />
         </OverlayBoundary>
       </Suspense>
       {remoteServerUpdateDialogOpen && (

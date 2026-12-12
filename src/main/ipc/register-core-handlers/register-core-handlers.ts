@@ -30,6 +30,7 @@ import { registerNotificationHandlers } from '../notifications/notifications'
 import { setAgentBrowserBridgeRef, registerBrowserHandlers } from '../browser/browser'
 import { registerChromeBridgeHandlers } from '../browser/chrome-bridge-ipc'
 import { registerOrchestrationBoardHandlers } from '../orchestration-board/orchestration-board-ipc'
+import { registerSessionTrashHandlers } from '../session-trash/session-trash-ipc'
 import { setTrustedBrowserRendererWebContentsId } from '../browser/browser-renderer-trust'
 import { registerSessionHandlers } from '../session'
 import { registerSettingsHandlers } from '../settings/settings'
@@ -236,6 +237,7 @@ export async function registerCoreHandlers(
     registerUpdaterHandlers()
     registerLazySpeechHandlers(store, commitMessageAgentEnv)
     registerOrchestrationBoardHandlers(runtime)
+    registerSessionTrashHandlers(store, runtime)
     void hostsReady.catch((error: unknown) =>
       console.warn('[startup] Host initialization failed:', error)
     )
