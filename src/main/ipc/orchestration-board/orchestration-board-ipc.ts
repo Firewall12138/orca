@@ -8,6 +8,10 @@ import type {
   SubtaskItem
 } from '../../../shared/orchestration-board/orchestration-board-types'
 import {
+  pickOrchestrationAttachments,
+  readOrchestrationClipboard
+} from '../../orchestration-board/orchestration-board-attachments'
+import {
   focusMainOrcaAndOpenBoard,
   hideOutsideCaptureWindow,
   installOutsideCaptureFocusWatchers,
@@ -57,6 +61,14 @@ export function registerOrchestrationBoardHandlers(runtime?: OrcaRuntimeService)
     'orchestrationBoard:saveAttachment',
     (_event, input: { name: string; mimeType: string; dataUrl: string; kind: 'image' | 'file' }) =>
       orchestrationBoardStore.saveAttachmentDataUrl(input)
+  )
+  ipcMain.handle('orchestrationBoard:pickAttachments', (event) =>
+    pickOrchestrationAttachments(event.sender)
+  )
+  ipcMain.handle(
+    'orchestrationBoard:readClipboard',
+    (event, options?: { plainTextOnly?: boolean }) =>
+      readOrchestrationClipboard(event.sender, options)
   )
   ipcMain.handle('orchestrationBoard:inspectWorktree', (_event, worktreePath: string) =>
     inspectGitWorktree(worktreePath)

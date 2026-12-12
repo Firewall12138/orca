@@ -8,13 +8,17 @@ type InboxCaptureBoxProps = {
   onSaveToStaging: (input: { text: string; attachments: RichAttachment[] }) => Promise<void> | void
   onDispatchToMiku: (input: { text: string; attachments: RichAttachment[] }) => Promise<void> | void
   compact?: boolean
+  autoFocus?: boolean
+  captureWindowPaste?: boolean
 }
 
 /** Pure multi-modal capture box shared by both the inside-Orca Inbox Dock and outside-Orca capture widget. */
 export function InboxCaptureBox({
   onSaveToStaging,
   onDispatchToMiku,
-  compact = false
+  compact = false,
+  autoFocus = false,
+  captureWindowPaste = false
 }: InboxCaptureBoxProps): React.JSX.Element {
   const [text, setText] = useState('')
   const [attachments, setAttachments] = useState<RichAttachment[]>([])
@@ -45,7 +49,9 @@ export function InboxCaptureBox({
         attachments={attachments}
         onAttachmentsChange={setAttachments}
         rows={compact ? 2 : 3}
-        placeholder="输入待办、粘贴截图或拖入文件..."
+        autoFocus={autoFocus}
+        captureWindowPaste={captureWindowPaste}
+        placeholder="输入待办、粘贴文字/截图或拖入文件..."
         onSubmitShortcut={() => void submit('staging')}
       />
       <div className="flex items-center justify-end gap-1.5">

@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
+import { useAppMenuSelectionActions } from '@/hooks/app-commands/useAppMenuSelectionActions'
+import { useAppMenuPaste } from '@/hooks/clipboard/menu/useAppMenuPaste'
 import { cn } from '@/lib/class-names'
 import type { RichAttachment } from '../../../../shared/orchestration-board/orchestration-board-types'
 import { InboxCaptureBox } from './InboxCaptureBox'
@@ -10,6 +12,8 @@ import { ingestFilesToAttachments } from './RichInputAttachmentBar'
 
 /** System-wide macOS floating panel shown outside Orca: collapsed right-edge Dropzone pill <-> expanded pure capture box. */
 export function OutsideCaptureApp(): React.JSX.Element {
+  useAppMenuPaste()
+  useAppMenuSelectionActions()
   const [expanded, setExpanded] = useState(false)
   const [stagingCount, setStagingCount] = useState(0)
   const [dragOver, setDragOver] = useState(false)
@@ -202,7 +206,7 @@ export function OutsideCaptureApp(): React.JSX.Element {
       onDragLeave={() => setDragOver(false)}
       onDrop={(event) => void handlePillDrop(event)}
       className={cn(
-        'flex h-screen w-screen flex-col overflow-hidden rounded-xl border border-border bg-card p-3 text-card-foreground shadow-floating ring-1 ring-foreground/15 select-none',
+        'flex h-screen w-screen flex-col overflow-hidden rounded-xl border border-border bg-card p-3 text-card-foreground shadow-floating ring-1 ring-foreground/15',
         dragOver && 'border-ring ring-1 ring-ring'
       )}
     >
@@ -211,7 +215,7 @@ export function OutsideCaptureApp(): React.JSX.Element {
         onPointerMove={moveVertical}
         onPointerUp={endVerticalMove}
         onPointerCancel={endVerticalMove}
-        className="mb-2 flex cursor-ns-resize items-center justify-between gap-2 text-2xs text-muted-foreground"
+        className="mb-2 flex cursor-ns-resize items-center justify-between gap-2 text-2xs text-muted-foreground select-none"
       >
         <span className="inline-flex min-w-0 items-center gap-1.5 truncate font-medium text-foreground">
           <GripHorizontal className="size-3.5 shrink-0 text-muted-foreground" />
@@ -241,11 +245,15 @@ export function OutsideCaptureApp(): React.JSX.Element {
           </Button>
         </div>
       </div>
-      <InboxCaptureBox
-        compact
-        onSaveToStaging={(payload) => pushCard(payload, false)}
-        onDispatchToMiku={(payload) => pushCard(payload, true)}
-      />
+      <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto">
+        <InboxCaptureBox
+          compact
+          autoFocus
+          captureWindowPaste
+          onSaveToStaging={(payload) => pushCard(payload, false)}
+          onDispatchToMiku={(payload) => pushCard(payload, true)}
+        />
+      </div>
       <Toaster />
     </div>
   )

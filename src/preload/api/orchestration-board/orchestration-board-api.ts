@@ -25,6 +25,10 @@ export type OrchestrationBoardApi = {
     dataUrl: string
     kind: 'image' | 'file'
   }) => Promise<RichAttachment>
+  pickAttachments: () => Promise<RichAttachment[] | null>
+  readClipboard: (options?: {
+    plainTextOnly?: boolean
+  }) => Promise<{ text: string; attachments: RichAttachment[] } | null>
   inspectWorktree: (worktreePath: string) => Promise<GitWorktreeInspectResult>
   deriveRequirementSeed: (rawContext: string) => Promise<{
     requirementName: string

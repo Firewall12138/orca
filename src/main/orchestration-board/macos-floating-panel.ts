@@ -1,12 +1,17 @@
 import { app, screen, type BrowserWindow } from 'electron'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
+import {
+  logicalKeyTokenFromInput,
+  physicalCodeKeyTokenFromInput
+} from '../../shared/keybindings/input'
 import { desktopRendererHtmlPath } from '../window/desktop-bundle-paths'
+import { sendAppMenuPasteRequest } from '../window/editing/app-menu-paste-request'
 
 export const CAPTURE_PILL_WIDTH = 62
 export const CAPTURE_PILL_HEIGHT = 164
 export const CAPTURE_EXPANDED_WIDTH = 392
-export const CAPTURE_EXPANDED_HEIGHT = 252
+export const CAPTURE_EXPANDED_HEIGHT = 304
 
 export function loadCaptureSurface(win: BrowserWindow): void {
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
@@ -29,15 +34,54 @@ export function attachCaptureCloseGuards(
   }
 ): void {
   win.webContents.on('before-input-event', (event, input) => {
-    if (
-      input.type === 'keyDown' &&
-      (input.meta || input.control) &&
-      !input.shift &&
-      !input.alt &&
-      input.key.toLowerCase() === 'w'
-    ) {
+    if (input.type !== 'keyDown') {
+      return
+    }
+    const token =
+      logicalKeyTokenFromInput(input) ??
+      physicalCodeKeyTokenFromInput(input) ??
+      input.key.toUpperCase()
+    if ((input.meta || input.control) && !input.shift && !input.alt && token === 'W') {
       event.preventDefault()
       callbacks.onCollapse()
+      return
+    }
+    // Non-activating macOS NSPanels do not receive AppKit NSMenu key equivalents while another app is active.
+    if (process.platform === 'darwin' && input.meta && !input.control && !input.alt) {
+      if (token === 'V' && !input.shift) {
+        event.preventDefault()
+        sendAppMenuPasteRequest(win.webContents)
+        return
+      }
+      if (token === 'V' && input.shift) {
+        event.preventDefault()
+        win.webContents.send('ui:editableContextPaste', { plainTextOnly: true })
+        return
+      }
+      if (token === 'C' && !input.shift) {
+        event.preventDefault()
+        win.webContents.copy()
+        return
+      }
+      if (token === 'X' && !input.shift) {
+        event.preventDefault()
+        win.webContents.cut()
+        return
+      }
+      if (token === 'A' && !input.shift) {
+        event.preventDefault()
+        win.webContents.selectAll()
+        return
+      }
+      if (token === 'Z' && !input.shift) {
+        event.preventDefault()
+        win.webContents.undo()
+        return
+      }
+      if (token === 'Z' && input.shift) {
+        event.preventDefault()
+        win.webContents.redo()
+      }
     }
   })
   win.on('close', (event) => {
@@ -85,6 +129,11 @@ type NativeFloatingPanelAddon = {
   orderFront: (handle: Buffer, makeKey?: boolean) => boolean
   isAppFrontmost: () => boolean
   startWorkspaceMonitor: (listener: (event: string) => void) => boolean
+  openFilePanel?: (
+    handle: Buffer | null,
+    title: string,
+    callback: (paths: string[]) => void
+  ) => boolean
 }
 
 const requireNative = createRequire(import.meta.url)
@@ -171,4 +220,29 @@ export function startMacWorkspaceMonitor(listener: (event: MacWorkspaceEvent) =>
   } catch {
     return false
   }
+}
+
+/** Open a centered floating NSOpenPanel so attachment picking is never clipped as a right-edge sheet. */
+export function openMacFloatingFilePanel(
+  win: BrowserWindow | null,
+  title = '选择附件'
+): Promise<string[] | null> {
+  const addon = loadFloatingPanelAddon()
+  if (!addon || typeof addon.openFilePanel !== 'function') {
+    return Promise.resolve(null)
+  }
+  const openPanel = addon.openFilePanel
+  const handle = win && !win.isDestroyed() ? win.getNativeWindowHandle() : null
+  return new Promise((resolve) => {
+    try {
+      const started = openPanel(handle, title, (paths) => {
+        resolve(Array.isArray(paths) ? paths : [])
+      })
+      if (!started) {
+        resolve([])
+      }
+    } catch {
+      resolve(null)
+    }
+  })
 }

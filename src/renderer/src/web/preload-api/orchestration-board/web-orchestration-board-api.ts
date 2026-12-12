@@ -19,6 +19,8 @@ export function createWebOrchestrationBoardApi(): PreloadApi['orchestrationBoard
         mimeType: input.mimeType,
         previewDataUrl: input.kind === 'image' ? input.dataUrl : undefined
       }),
+    pickAttachments: () => Promise.resolve(null),
+    readClipboard: () => Promise.resolve(null),
     inspectWorktree: () =>
       Promise.resolve({ dirtyCount: 0, diffStat: '', behindMainCount: 0, branch: '' }),
     deriveRequirementSeed: (raw) =>

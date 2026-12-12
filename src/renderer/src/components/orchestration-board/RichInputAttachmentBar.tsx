@@ -1,9 +1,18 @@
 import { FileText, Image as ImageIcon, Paperclip, X } from 'lucide-react'
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/class-names'
+import { APP_MENU_PASTE_EVENT } from '@/lib/clipboard/menu/app-menu-paste'
+import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import { clipboardEventPromptText } from '../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
 import type { RichAttachment } from '../../../../shared/orchestration-board/orchestration-board-types'
+
+const IMAGE_FILE_EXT_RE = /\.(?:avif|bmp|gif|heic|ico|jpe?g|png|svg|tiff?|webp)$/i
+const MAX_INLINE_READ_BYTES = 12 * 1024 * 1024
+const EXEC_COMMAND_MAX_CHARS = 64_000
 
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -13,8 +22,6 @@ function readFileAsDataUrl(file: File): Promise<string> {
     reader.readAsDataURL(file)
   })
 }
-
-const MAX_INLINE_READ_BYTES = 12 * 1024 * 1024
 
 function resolveNativeFilePath(file: File): string | undefined {
   try {
@@ -27,14 +34,48 @@ function resolveNativeFilePath(file: File): string | undefined {
   }
 }
 
+export function extractClipboardFiles(data: DataTransfer | null | undefined): File[] {
+  if (!data) {
+    return []
+  }
+  const collected: File[] = []
+  const seen = new Set<string>()
+  const pushUnique = (file: File | null) => {
+    if (!file) {
+      return
+    }
+    const key = `${file.name}:${file.size}:${file.type}:${file.lastModified}`
+    if (seen.has(key)) {
+      return
+    }
+    seen.add(key)
+    collected.push(file)
+  }
+  if (data.files) {
+    for (const file of Array.from(data.files)) {
+      pushUnique(file)
+    }
+  }
+  if (data.items) {
+    for (const item of Array.from(data.items)) {
+      if (item.kind === 'file') {
+        pushUnique(item.getAsFile())
+      }
+    }
+  }
+  return collected
+}
+
 export async function ingestFilesToAttachments(
   files: FileList | File[]
 ): Promise<RichAttachment[]> {
   const list = [...files].slice(0, 6)
   const saved: RichAttachment[] = []
   for (const file of list) {
-    const kind: 'image' | 'file' = file.type.startsWith('image/') ? 'image' : 'file'
     const nativePath = resolveNativeFilePath(file)
+    const isImage =
+      file.type.startsWith('image/') || IMAGE_FILE_EXT_RE.test(file.name || nativePath || '')
+    const kind: 'image' | 'file' = isImage ? 'image' : 'file'
     const fallbackName =
       file.name ||
       nativePath?.replace(/\/+$/, '').split('/').at(-1) ||
@@ -44,7 +85,7 @@ export async function ingestFilesToAttachments(
         const dataUrl = await readFileAsDataUrl(file)
         const item = await window.api.orchestrationBoard.saveAttachment({
           name: fallbackName,
-          mimeType: file.type || 'application/octet-stream',
+          mimeType: file.type || (kind === 'image' ? 'image/png' : 'application/octet-stream'),
           dataUrl,
           kind
         })
@@ -75,6 +116,8 @@ type RichInputAttachmentBarProps = {
   onAttachmentsChange: (next: RichAttachment[]) => void
   placeholder?: string
   rows?: number
+  autoFocus?: boolean
+  captureWindowPaste?: boolean
   onSubmitShortcut?: () => void
   className?: string
 }
@@ -86,10 +129,82 @@ export function RichInputAttachmentBar({
   onAttachmentsChange,
   placeholder = '输入说明、直接 Cmd+V 粘贴截图或拖入文件...',
   rows = 3,
+  autoFocus = false,
+  captureWindowPaste = false,
   onSubmitShortcut,
   className
 }: RichInputAttachmentBarProps): React.JSX.Element {
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const [picking, setPicking] = useState(false)
+
+  const textRef = useRef(text)
+  textRef.current = text
+  const onTextChangeRef = useRef(onTextChange)
+  onTextChangeRef.current = onTextChange
+  const attachmentsRef = useRef(attachments)
+  attachmentsRef.current = attachments
+  const onAttachmentsChangeRef = useRef(onAttachmentsChange)
+  onAttachmentsChangeRef.current = onAttachmentsChange
+
+  useEffect(() => {
+    if (!autoFocus) {
+      return
+    }
+    const focusTextarea = () => {
+      const active = document.activeElement
+      if (!active || active === document.body || active === document.documentElement) {
+        textareaRef.current?.focus()
+      }
+    }
+    const raf = requestAnimationFrame(() => textareaRef.current?.focus())
+    const timer = window.setTimeout(focusTextarea, 80)
+    window.addEventListener('focus', focusTextarea)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', focusTextarea)
+    }
+  }, [autoFocus])
+
+  const insertTextAtCaret = (insertedText: string) => {
+    if (!insertedText) {
+      return
+    }
+    const textarea = textareaRef.current
+    if (textarea && textarea.isConnected) {
+      const wasFocused = document.activeElement === textarea
+      textarea.focus()
+      if (!wasFocused) {
+        const endPos = textarea.value.length
+        textarea.setSelectionRange(endPos, endPos)
+      }
+      const current = textRef.current
+      const start = textarea.selectionStart ?? current.length
+      const end = textarea.selectionEnd ?? start
+      const nextValue = `${current.slice(0, start)}${insertedText}${current.slice(end)}`
+      const nextCaret = start + insertedText.length
+      if (
+        insertedText.length <= EXEC_COMMAND_MAX_CHARS &&
+        typeof document.execCommand === 'function' &&
+        document.execCommand('insertText', false, insertedText) &&
+        textarea.value === nextValue
+      ) {
+        onTextChangeRef.current(nextValue)
+        return
+      }
+      onTextChangeRef.current(nextValue)
+      requestAnimationFrame(() => {
+        if (textarea.isConnected) {
+          textarea.focus()
+          textarea.setSelectionRange(nextCaret, nextCaret)
+        }
+      })
+      return
+    }
+    onTextChangeRef.current(`${textRef.current}${insertedText}`)
+  }
 
   const appendFiles = async (files: FileList | File[]) => {
     if (!files || files.length === 0) {
@@ -97,12 +212,86 @@ export function RichInputAttachmentBar({
     }
     const added = await ingestFilesToAttachments(files)
     if (added.length > 0) {
-      onAttachmentsChange([...attachments, ...added])
+      onAttachmentsChangeRef.current([...attachmentsRef.current, ...added])
+    } else {
+      toast.error('未能读取所选附件，请重试或拖入本地文件')
+    }
+  }
+
+  const pasteFromNativeClipboard = async (plainTextOnly: boolean): Promise<boolean> => {
+    if (isWebClientLocation()) {
+      return false
+    }
+    try {
+      const payload = await window.api.orchestrationBoard.readClipboard({ plainTextOnly })
+      if (!payload) {
+        return false
+      }
+      if (payload.attachments.length > 0) {
+        onAttachmentsChangeRef.current([...attachmentsRef.current, ...payload.attachments])
+      }
+      if (payload.text) {
+        insertTextAtCaret(payload.text)
+      } else if (payload.attachments.length > 0) {
+        textareaRef.current?.focus()
+      }
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  useEffect(() => {
+    const onAppMenuPaste = (event: Event) => {
+      if (event.defaultPrevented || isWebClientLocation()) {
+        return
+      }
+      const container = containerRef.current
+      const active = document.activeElement
+      const ownsFocus = Boolean(
+        container && active instanceof Element && container.contains(active)
+      )
+      const fallbackCapture = captureWindowPaste && (!active || !isEditableTarget(active))
+      if (!ownsFocus && !fallbackCapture) {
+        return
+      }
+      event.preventDefault()
+      const plainTextOnly = (event as CustomEvent<unknown>).detail === 'paste-and-match-style'
+      void pasteFromNativeClipboard(plainTextOnly)
+    }
+    window.addEventListener(APP_MENU_PASTE_EVENT, onAppMenuPaste)
+    return () => window.removeEventListener(APP_MENU_PASTE_EVENT, onAppMenuPaste)
+  }, [captureWindowPaste])
+
+  const handlePickAttachments = async () => {
+    if (picking) {
+      return
+    }
+    if (isWebClientLocation()) {
+      fileInputRef.current?.click()
+      return
+    }
+    setPicking(true)
+    try {
+      const picked = await window.api.orchestrationBoard.pickAttachments()
+      if (picked === null) {
+        fileInputRef.current?.click()
+        return
+      }
+      if (picked.length > 0) {
+        onAttachmentsChangeRef.current([...attachmentsRef.current, ...picked])
+      }
+      textareaRef.current?.focus()
+    } catch {
+      toast.error('打开附件选择器失败，请重试')
+    } finally {
+      setPicking(false)
     }
   }
 
   return (
     <div
+      ref={containerRef}
       className={cn(
         'flex flex-col gap-2 rounded-lg border border-border bg-input/40 p-2 transition-colors focus-within:border-ring',
         className
@@ -120,16 +309,27 @@ export function RichInputAttachmentBar({
       }}
     >
       <Textarea
+        ref={textareaRef}
         value={text}
         rows={rows}
         variant="composite"
         placeholder={placeholder}
         onChange={(event) => onTextChange(event.target.value)}
         onPaste={(event) => {
-          const items = event.clipboardData?.files
-          if (items && items.length > 0) {
+          const files = extractClipboardFiles(event.clipboardData)
+          const rawText = event.clipboardData?.getData('text/plain') ?? ''
+          if (files.length > 0) {
             event.preventDefault()
-            void appendFiles(items)
+            const promptText = clipboardEventPromptText(event.nativeEvent, true)
+            if (promptText) {
+              insertTextAtCaret(promptText)
+            }
+            void appendFiles(files)
+            return
+          }
+          if (!rawText && !isWebClientLocation()) {
+            event.preventDefault()
+            void pasteFromNativeClipboard(false)
           }
         }}
         onKeyDown={(event) => {
@@ -141,7 +341,7 @@ export function RichInputAttachmentBar({
       />
 
       {attachments.length > 0 ? (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="scrollbar-sleek flex max-h-20 flex-wrap gap-1.5 overflow-y-auto">
           {attachments.map((att) => (
             <span
               key={att.id}
@@ -175,12 +375,13 @@ export function RichInputAttachmentBar({
       ) : null}
 
       <div className="flex items-center justify-between pt-0.5">
-        <span className="text-3xs text-muted-foreground">支持粘贴图片与文件拖放</span>
+        <span className="text-3xs text-muted-foreground">支持粘贴文字、截图与文件拖放</span>
         <Button
           type="button"
           variant="ghost-muted"
           size="xs"
-          onClick={() => fileInputRef.current?.click()}
+          disabled={picking}
+          onClick={() => void handlePickAttachments()}
         >
           <Paperclip className="size-3" />
           添加附件
@@ -191,10 +392,11 @@ export function RichInputAttachmentBar({
           multiple
           className="hidden"
           onChange={(event) => {
-            if (event.target.files?.length) {
-              void appendFiles(event.target.files)
-            }
+            const selected = event.target.files ? Array.from(event.target.files) : []
             event.target.value = ''
+            if (selected.length > 0) {
+              void appendFiles(selected)
+            }
           }}
         />
       </div>

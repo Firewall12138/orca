@@ -7,6 +7,8 @@ export const orchestrationBoardApi = {
   replaceState: (next) => ipcRenderer.invoke('orchestrationBoard:replaceState', next),
   refreshCatalog: () => ipcRenderer.invoke('orchestrationBoard:refreshCatalog'),
   saveAttachment: (input) => ipcRenderer.invoke('orchestrationBoard:saveAttachment', input),
+  pickAttachments: () => ipcRenderer.invoke('orchestrationBoard:pickAttachments'),
+  readClipboard: (options) => ipcRenderer.invoke('orchestrationBoard:readClipboard', options),
   inspectWorktree: (worktreePath) =>
     ipcRenderer.invoke('orchestrationBoard:inspectWorktree', worktreePath),
   deriveRequirementSeed: (rawContext) =>

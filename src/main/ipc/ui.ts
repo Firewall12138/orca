@@ -20,6 +20,7 @@ const UI_JIRA_FILTER_IPC_CHANNELS = [
 ] as const
 
 let trustedUIRendererWebContentsId: number | null = null
+let outsideCaptureUIRendererWebContentsId: number | null = null
 
 export function setTrustedUIRendererWebContentsId(webContentsId: number | null): void {
   trustedUIRendererWebContentsId = webContentsId
@@ -28,6 +29,16 @@ export function setTrustedUIRendererWebContentsId(webContentsId: number | null):
 export function clearTrustedUIRendererWebContentsId(webContentsId: number): void {
   if (trustedUIRendererWebContentsId === webContentsId) {
     trustedUIRendererWebContentsId = null
+  }
+}
+
+export function setOutsideCaptureUIRendererWebContentsId(webContentsId: number | null): void {
+  outsideCaptureUIRendererWebContentsId = webContentsId
+}
+
+export function clearOutsideCaptureUIRendererWebContentsId(webContentsId: number): void {
+  if (outsideCaptureUIRendererWebContentsId === webContentsId) {
+    outsideCaptureUIRendererWebContentsId = null
   }
 }
 
@@ -97,10 +108,11 @@ export function registerUIHandlers(
     return store.recordFeatureInteraction(id)
   })
 
-  // A popout's native paste can reach images and files, so it may only answer a paste main requested.
+  // A popout/capture panel's native paste can reach images and files, so it may only answer a paste main requested.
   const canRunNativePaste = (sender: WebContents): boolean =>
     isTrustedUIRenderer(sender) ||
-    (options.isDashboardPopoutRenderer?.(sender) === true && consumePendingNativePaste(sender))
+    ((options.isDashboardPopoutRenderer?.(sender) === true || isOutsideCaptureUIRenderer(sender)) &&
+      consumePendingNativePaste(sender))
 
   ipcMain.removeAllListeners('ui:performNativePaste')
   ipcMain.on('ui:performNativePaste', (event, payload?: { mode?: unknown }) => {
@@ -120,7 +132,8 @@ export function registerUIHandlers(
   ipcMain.on('ui:performNativeSelectionAction', (event, action: unknown) => {
     if (
       !isTrustedUIRenderer(event.sender) &&
-      options.isDashboardPopoutRenderer?.(event.sender) !== true
+      options.isDashboardPopoutRenderer?.(event.sender) !== true &&
+      !isOutsideCaptureUIRenderer(event.sender)
     ) {
       return
     }
@@ -135,6 +148,10 @@ export function registerUIHandlers(
 
 export function isTrustedUIRenderer(sender: MainRendererSender): boolean {
   return isTrustedMainRendererSender(sender, trustedUIRendererWebContentsId)
+}
+
+function isOutsideCaptureUIRenderer(sender: MainRendererSender): boolean {
+  return isTrustedMainRendererSender(sender, outsideCaptureUIRendererWebContentsId)
 }
 
 export function isTrustedUIRendererMainFrame(event: {
