@@ -87,7 +87,7 @@ export async function applyAcpSessionOption(
       onModelSwitched?.()
     }
   }
-  if (input.key === 'model' || input.key === 'effort') {
+  if (input.key === 'model' || input.key === 'effort' || input.key === 'contextSize') {
     session.syncResumeCursor?.()
   }
   return session.options.reported()

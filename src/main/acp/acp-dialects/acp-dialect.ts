@@ -23,7 +23,13 @@ import type {
   StructuredAgentListedSelection,
   StructuredAgentSwitchedEffort
 } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
-import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
+export type {
+  AcpAdvertisedEfforts,
+  AcpListedModelChoice,
+  AcpModelContextSizes,
+  AcpModelVariantFamilies
+} from './acp-dialect-model-variants'
+import type { AcpAdvertisedEfforts, AcpModelVariantFamilies } from './acp-dialect-model-variants'
 import type {
   AvailableCommand,
   ClientCapabilities,
@@ -43,38 +49,6 @@ export const pendingAcpResolution = {
   resolvedBy: null,
   resolvedAt: null
 } as const
-
-export type AcpAdvertisedEfforts = {
-  efforts: AgentSessionOptionChoice[]
-  defaultEffort?: string
-  declaredDefaultEffort?: string | null
-  levelVariants?: true
-}
-
-type AcpListedModel = { id: string; label: string; description?: string }
-export type AcpListedModelChoice = AcpListedModel & { levelVariants?: true }
-
-export type AcpModelVariantFamilies = {
-  collapseChoices(models: readonly AcpListedModelChoice[]): AcpListedModelChoice[]
-  splitCurrent(
-    modelId: string,
-    rawModels: readonly AcpListedModelChoice[]
-  ): { model: string; effort: string } | null
-  resolveModelId(
-    family: string,
-    effort: string | undefined,
-    rawModels: readonly AcpListedModelChoice[],
-    currentRawModel?: string
-  ): string | null
-  efforts(
-    family: string,
-    rawModels: readonly AcpListedModelChoice[]
-  ): AcpAdvertisedEfforts | undefined
-  /** Pre-indexes variant efforts for all families in one pass when building a model menu. */
-  effortsByFamily?(
-    rawModels: readonly AcpListedModelChoice[]
-  ): ReadonlyMap<string, AcpAdvertisedEfforts>
-}
 
 export type AcpRequestPresentation = {
   body: ProviderTimelineRequestBody

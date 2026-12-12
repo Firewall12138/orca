@@ -26,6 +26,7 @@ export type NativeChatComposerPickedSwitch = {
   agent: StructuredAgentId
   model?: string
   effort?: string
+  contextSize?: string
   fastMode?: string
   serviceTier?: string
 }
@@ -53,7 +54,8 @@ export function switchModelLabel(
 }
 
 // What a pick carries; other live rows (permission, mode) keep their own controls.
-const PICKED_IDS = new Set(['model', 'effort', 'fastMode', 'serviceTier'])
+const PICKED_ORDER = ['model', 'contextSize', 'effort', 'fastMode', 'serviceTier'] as const
+const PICKED_IDS = new Set<string>(PICKED_ORDER)
 
 const descriptorValue = (row: SessionOptionDescriptor): string | undefined =>
   row.kind.type === 'boolean'
@@ -91,7 +93,7 @@ export function liveHarnessPick(
 ): [SessionOptionDescriptor, SessionOptionValue][] {
   return Object.entries(picked ?? {})
     .filter(([id]) => PICKED_IDS.has(id))
-    .sort(([a], [b]) => Number(b === 'model') - Number(a === 'model'))
+    .sort(([a], [b]) => PICKED_ORDER.indexOf(a as never) - PICKED_ORDER.indexOf(b as never))
     .flatMap(([id, value]) => {
       const row = live.find((candidate) => candidate.id === id)
       if (!row?.settable || row.action || descriptorValue(row) === value) {
@@ -114,6 +116,7 @@ function mergeLiveActiveCatalog(
     return entry
   }
   const liveEffortOption = liveOptions?.find((row) => row.id === 'effort')
+  const liveContextSizeOption = liveOptions?.find((row) => row.id === 'contextSize')
   const liveFastOption = liveOptions?.find((row) => row.id === 'fastMode')
   const liveServiceTierOption = liveOptions?.find((row) => row.id === 'serviceTier')
   const liveEfforts =
@@ -127,6 +130,18 @@ function mergeLiveActiveCatalog(
   const defaultEffort =
     liveEffortOption?.kind.type === 'select' && liveEffortOption.valueSource !== 'unknown'
       ? liveEffortOption.kind.currentValue
+      : undefined
+  const liveContextSizes =
+    liveContextSizeOption?.kind.type === 'select'
+      ? liveContextSizeOption.kind.choices.map((choice) => ({
+          value: choice.value,
+          label: choice.label,
+          ...(choice.description ? { description: choice.description } : {})
+        }))
+      : []
+  const defaultContextSize =
+    liveContextSizeOption?.kind.type === 'select' && liveContextSizeOption.valueSource !== 'unknown'
+      ? liveContextSizeOption.kind.currentValue
       : undefined
   const supportsFastMode = liveFastOption?.kind.type === 'boolean' ? true : undefined
   const defaultFastMode =
@@ -158,6 +173,8 @@ function mergeLiveActiveCatalog(
           isDefault: isCurrent,
           ...(isCurrent && defaultEffort ? { defaultEffort } : {}),
           efforts: isCurrent ? liveEfforts : [],
+          ...(isCurrent && liveContextSizes.length > 0 ? { contextSizes: liveContextSizes } : {}),
+          ...(isCurrent && defaultContextSize ? { defaultContextSize } : {}),
           ...(!isCurrent && usesModelSpecificAcpEfforts(entry.agent)
             ? { effortsKnown: false as const }
             : {}),

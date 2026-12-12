@@ -5,115 +5,14 @@ import type {
   ProbeScriptItem,
   VocaloidBotSlot
 } from './orchestration-board-types'
+import {
+  buildUniversalDefaultAgentCatalog,
+  DEFAULT_AGENT_VISIBILITY_PREFERENCES
+} from './orchestration-agent-catalog'
 
 export const ORCHESTRATION_BOARD_SCHEMA_VERSION = 1
 
-export const DEFAULT_AGENT_CATALOG: AgentCatalogItem[] = [
-  {
-    id: 'trae',
-    label: 'TRAE',
-    available: true,
-    models: [
-      {
-        id: 'glm-5.4',
-        label: 'GLM-5.4',
-        efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
-        defaultEffort: 'max',
-        supportsMaxContext: true
-      },
-      {
-        id: 'gpt-6.2-sol',
-        label: 'GPT-6.2-Sol',
-        efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
-        defaultEffort: 'xhigh',
-        supportsMaxContext: true
-      },
-      {
-        id: 'deepseek-v4.1-flash',
-        label: 'DeepSeek-V4.1-Flash',
-        efforts: ['low', 'high', 'max'],
-        defaultEffort: 'high',
-        supportsMaxContext: true
-      },
-      {
-        id: 'Doubao-Seed-Code-UltraFast',
-        label: 'Seed-Code-UltraFast',
-        efforts: ['low', 'medium', 'high'],
-        defaultEffort: 'medium',
-        supportsMaxContext: true
-      }
-    ]
-  },
-  {
-    id: 'codex',
-    label: 'Codex',
-    available: true,
-    models: [
-      {
-        id: 'llmbox/gemini-4-neon',
-        label: 'Gemini-4-Neon',
-        efforts: ['low', 'medium', 'high', 'xhigh'],
-        defaultEffort: 'high'
-      },
-      {
-        id: 'gpt-6-luna',
-        label: 'GPT-6-Luna',
-        efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
-        defaultEffort: 'medium'
-      },
-      {
-        id: 'llmbox/gpt-6.2-sol',
-        label: 'GPT-6.2-Sol',
-        efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
-        defaultEffort: 'high'
-      }
-    ]
-  },
-  {
-    id: 'cursor',
-    label: 'Cursor',
-    available: true,
-    models: [
-      {
-        id: 'gemini-4-neon',
-        label: 'Gemini-4-Neon',
-        efforts: ['low', 'medium', 'high'],
-        defaultEffort: 'high'
-      },
-      {
-        id: 'claude-4.5-sonnet',
-        label: 'Claude-4.5-Sonnet',
-        efforts: ['low', 'medium', 'high'],
-        defaultEffort: 'high'
-      }
-    ]
-  },
-  {
-    id: 'claude',
-    label: 'Claude Code',
-    available: true,
-    models: [
-      {
-        id: 'opus',
-        label: 'Opus',
-        efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
-        defaultEffort: 'high'
-      },
-      {
-        id: 'sonnet',
-        label: 'Sonnet',
-        efforts: ['low', 'medium', 'high', 'xhigh'],
-        defaultEffort: 'high'
-      },
-      {
-        id: 'haiku',
-        label: 'Haiku',
-        efforts: ['low', 'medium'],
-        defaultEffort: 'low'
-      }
-    ]
-  }
-]
+export const DEFAULT_AGENT_CATALOG: AgentCatalogItem[] = buildUniversalDefaultAgentCatalog()
 
 export const DEFAULT_ENGINE: EngineSelection = {
   agent: 'trae',
@@ -281,6 +180,11 @@ export function createInitialOrchestrationBoardState(): OrchestrationBoardState 
       global: DEFAULT_GLOBAL_REDLINES,
       repoByPath: {}
     },
-    agentCatalog: DEFAULT_AGENT_CATALOG
+    agentCatalog: buildUniversalDefaultAgentCatalog(),
+    agentPreferences: {
+      favorites: [...DEFAULT_AGENT_VISIBILITY_PREFERENCES.favorites],
+      hidden: [...DEFAULT_AGENT_VISIBILITY_PREFERENCES.hidden],
+      onlyShowFavorites: DEFAULT_AGENT_VISIBILITY_PREFERENCES.onlyShowFavorites
+    }
   }
 }

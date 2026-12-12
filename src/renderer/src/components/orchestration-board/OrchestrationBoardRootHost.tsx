@@ -267,6 +267,7 @@ export function OrchestrationBoardRootHost(): React.JSX.Element {
         bigTaskTitle={selectedBigTask?.title ?? '大任务'}
         externalWait={selectedWait}
         catalog={ctrl.state.agentCatalog}
+        agentPreferences={ctrl.state.agentPreferences}
         onClose={() => setSelectedSubtaskId(null)}
         onSave={ctrl.updateSubtaskDetails}
         onOpenSession={ctrl.openSubtaskSession}
@@ -295,6 +296,7 @@ export function OrchestrationBoardRootHost(): React.JSX.Element {
       <RichConfirmDialog
         request={confirmReq}
         catalog={ctrl.state.agentCatalog}
+        agentPreferences={ctrl.state.agentPreferences}
         onClose={() => setConfirmReq(null)}
       />
 

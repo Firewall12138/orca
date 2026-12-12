@@ -117,7 +117,7 @@ export async function prepareAcpMessageOptions(
     }
     if (
       value === undefined ||
-      (key === 'contextSize' && !session.options.contextSizeOption()) ||
+      (key === 'contextSize' && !session.options.supportsContextSize()) ||
       (key === 'interactionMode'
         ? !session.options.needsInteractionMode(value)
         : session.options.appliedInput.get(key) === value ||

@@ -1,26 +1,48 @@
 import { acpErrorDataWords } from '../transport/acp-errors'
-import type { AcpAdvertisedEfforts, AcpDialect } from './acp-dialect'
-import type { ModelInfo } from '../generated/acp-protocol.generated'
+import type { AcpDialect } from './acp-dialect'
+import type {
+  StructuredAgentListedSelection,
+  StructuredAgentSwitchedEffort
+} from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import { projectTraeHistoryFrame } from '../../trae/trae-history-projection'
 import { traeAsyncTaskNotification } from './trae-async-tasks'
 import { traeFormElicitationPresentation } from './trae-form-elicitation'
+import {
+  clampTraeEffort,
+  parseTraeCompositeModelId,
+  TRAE_MODEL_VARIANT_FAMILIES
+} from './trae-model-families'
 import { ACP_FORM_ELICITATION_METHOD } from '../requests/acp-form-elicitation'
 import { isAcpUrlElicitation } from '../requests/acp-url-elicitation'
 
-const REASONING_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
-
-function familyEfforts(models: readonly ModelInfo[]): ReadonlyMap<string, AcpAdvertisedEfforts> {
-  const variants = new Set(models.map((model) => model.modelId))
-  return new Map(
-    models.map((model) => [
-      model.modelId,
-      {
-        efforts: REASONING_LEVELS.filter((effort) =>
-          variants.has(`${model.modelId}/${effort}`)
-        ).map((effort) => ({ value: effort, label: effort }))
-      }
-    ])
+const traeListedFamilySelection: StructuredAgentListedSelection = (options, listed) => {
+  const raw = options.model ?? ''
+  const parsed = parseTraeCompositeModelId(raw)
+  const match =
+    raw && parsed.base !== raw && !listed.some((m) => m.id === raw)
+      ? listed.find((m) => m.id === parsed.base)
+      : undefined
+  if (!match) {
+    return null
+  }
+  const effort = clampTraeEffort(
+    options.effort ?? parsed.effort,
+    match.efforts.map((c) => c.value)
   )
+  return {
+    ...options,
+    model: match.id,
+    ...(effort ? { effort } : {}),
+    ...(parsed.contextSize === 'max' ? { contextSize: options.contextSize ?? 'max' } : {})
+  }
+}
+
+const traeSwitchedEffort: StructuredAgentSwitchedEffort = (recorded, row) => {
+  const parsed = parseTraeCompositeModelId(recorded)
+  const supported = row.efforts.map((c) => c.value)
+  return parsed.effort && supported.length > 0
+    ? clampTraeEffort(parsed.effort, supported)
+    : undefined
 }
 
 export const TRAE_ACP_DIALECT: AcpDialect = {
@@ -43,7 +65,10 @@ export const TRAE_ACP_DIALECT: AcpDialect = {
       'reason' in error.data &&
       error.data.reason === 'session_busy'),
   sessionlessRequests: ['elicitation/create'],
-  familyEfforts,
+  modelVariantFamilies: TRAE_MODEL_VARIANT_FAMILIES,
+  effortChangesModel: true,
+  listedSelection: traeListedFamilySelection,
+  switchedEffort: traeSwitchedEffort,
   historyProjection: projectTraeHistoryFrame,
   historyStartsWithAssistant: true,
   preferSessionModels: true,

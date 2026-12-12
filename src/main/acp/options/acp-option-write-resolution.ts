@@ -44,9 +44,36 @@ export function resolveAcpOptionWrite(
 ): AcpOptionWrite | null {
   if (key === 'contextSize') {
     const option = acpContextSizeOption(configOptions, dialect.contextConfigId)
-    return option && acpContextSizeChoices(option).some((choice) => choice.value === value)
-      ? { method: 'config', configId: option.id, value }
-      : null
+    if (option && acpContextSizeChoices(option).some((choice) => choice.value === value)) {
+      return { method: 'config', configId: option.id, value }
+    }
+    if (dialect.modelVariantFamilies?.supportsContextSize) {
+      const modelOption = dialect.preferSessionModels
+        ? null
+        : acpSelectByCategory(configOptions, 'model')
+      const rawModels = acpListedModels(modelOption, models)
+      const rawCurrent = (modelOption?.currentValue ?? models?.currentModelId) || undefined
+      const currentFamily =
+        rawCurrent &&
+        (dialect.modelVariantFamilies.splitCurrent(rawCurrent, rawModels)?.model ?? rawCurrent)
+      const variant =
+        currentFamily &&
+        dialect.modelVariantFamilies.resolveModelId(
+          currentFamily,
+          undefined,
+          rawModels,
+          rawCurrent,
+          value
+        )
+      if (variant) {
+        return modelOption
+          ? { method: 'config', configId: modelOption.id, value: variant }
+          : models
+            ? { method: 'model', modelId: variant }
+            : null
+      }
+    }
+    return null
   }
   if (key === 'fastMode' || key === 'thinking') {
     const id = key === 'fastMode' ? dialect.fastConfigId : dialect.thinkingConfigId
@@ -55,7 +82,15 @@ export function resolveAcpOptionWrite(
   }
   if (key === 'model') {
     if (dialect.preferSessionModels && models) {
-      return { method: 'model', modelId: value }
+      const rawModels = acpListedModels(null, models)
+      const resolved =
+        dialect.modelVariantFamilies?.resolveModelId(
+          value,
+          undefined,
+          rawModels,
+          models.currentModelId || undefined
+        ) ?? null
+      return { method: 'model', modelId: resolved ?? value }
     }
     const option = acpSelectByCategory(configOptions, 'model')
     const rawModels = acpListedModels(option, models)
@@ -75,7 +110,9 @@ export function resolveAcpOptionWrite(
       const wireValue = dialect.wireEffortValue ? dialect.wireEffortValue.toWire(value) : value
       return { method: 'config', configId: option.id, value: wireValue }
     }
-    const modelOption = acpSelectByCategory(configOptions, 'model')
+    const modelOption = dialect.preferSessionModels
+      ? null
+      : acpSelectByCategory(configOptions, 'model')
     const rawModels = acpListedModels(modelOption, models)
     const rawCurrent = (modelOption?.currentValue ?? models?.currentModelId) || undefined
     const currentFamily =

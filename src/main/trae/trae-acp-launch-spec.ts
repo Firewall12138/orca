@@ -2,8 +2,9 @@ import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { TRAE_ACP_DIALECT } from '../acp/acp-dialects/trae-dialect'
+import { clampTraeEffort, parseTraeCompositeModelId } from '../acp/acp-dialects/trae-model-families'
 import { resolveTraeCliHome } from './trae-cli-home'
-import { parseTraeModelListing } from './trae-model-catalog'
+import { inferTraeModelEfforts } from './trae-model-catalog'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import {
   directoryTranscriptImport,
@@ -24,8 +25,6 @@ const TRAE_SESSION_HISTORY: StructuredAgentSessionHistory = {
     })
 }
 
-const TRAE_EFFORT_SUFFIXES = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
-
 function formatTomlScalar(value: string): string {
   return JSON.stringify(value)
 }
@@ -36,19 +35,20 @@ export function buildTraeAcpLaunchArgs(input: {
   contextSize?: string
 }): string[] {
   const configArgs: string[] = []
-  let baseModel = input.model?.trim() || undefined
+  const rawModel = input.model?.trim() || undefined
+  let baseModel = rawModel
   let resolvedEffort = input.effort?.trim() || undefined
   let resolvedVariant =
     input.contextSize === 'max' || input.contextSize === 'standard' ? input.contextSize : undefined
 
   if (baseModel) {
-    const slashIndex = baseModel.lastIndexOf('/')
-    if (slashIndex > 0) {
-      const suffix = baseModel.slice(slashIndex + 1).toLowerCase()
-      if (TRAE_EFFORT_SUFFIXES.has(suffix)) {
-        resolvedEffort ??= suffix
-        baseModel = baseModel.slice(0, slashIndex)
-      }
+    const parsed = parseTraeCompositeModelId(baseModel)
+    baseModel = parsed.base
+    if (parsed.effort) {
+      resolvedEffort ??= parsed.effort
+    }
+    if (parsed.contextSize === 'max') {
+      resolvedVariant ??= 'max'
     }
     if (baseModel.endsWith('__max')) {
       baseModel = baseModel.slice(0, -'__max'.length)
@@ -56,6 +56,11 @@ export function buildTraeAcpLaunchArgs(input: {
     }
     if (baseModel) {
       configArgs.push('-c', `model=${formatTomlScalar(baseModel)}`)
+      if (resolvedEffort) {
+        const supported = inferTraeModelEfforts(baseModel).map((entry) => entry.value)
+        resolvedEffort =
+          supported.length > 0 ? clampTraeEffort(resolvedEffort, supported) : undefined
+      }
     }
   }
   if (resolvedVariant) {
@@ -89,10 +94,11 @@ export const TRAE_LAUNCH_SPEC: AcpLaunchSpec = {
     values: { ask: 'default', auto: 'auto', 'full-access': 'bypass_permissions' }
   },
   modelDiscovery: {
-    kind: 'command',
-    args: ['models', '--json'],
-    parse: parseTraeModelListing,
-    listingNamesConfiguredModel: false
+    kind: 'session',
+    inPrivateFolder: true,
+    listingNamesConfiguredModel: true,
+    discardSession: ({ sessionId, runAgent }) =>
+      runAgent(['delete', '--force', sessionId]).then(() => undefined)
   },
   instructions: {
     eachStart: true,

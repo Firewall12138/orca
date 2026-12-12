@@ -6,6 +6,7 @@ import type {
   SafetyRedlines,
   VocaloidBotSlot
 } from './orchestration-board-settings-types'
+import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 
 export type {
   BasicMemoryHandoffResult,
@@ -24,12 +25,13 @@ export type {
   VocaloidBotSlot
 } from './orchestration-board-settings-types'
 
-export type OrchestrationAgentId = 'trae' | 'codex' | 'cursor' | 'claude'
+export type OrchestrationAgentId = TuiAgent
 
 export type EngineSelection = {
   agent: OrchestrationAgentId
   model: string
   effort: string
+  contextSize?: string
 }
 
 export type AgentModelChoice = {
@@ -37,6 +39,8 @@ export type AgentModelChoice = {
   label: string
   efforts: string[]
   defaultEffort: string
+  contextSizes?: { value: string; label: string }[]
+  defaultContextSize?: string
   supportsMaxContext?: boolean
 }
 
@@ -45,6 +49,12 @@ export type AgentCatalogItem = {
   label: string
   available: boolean
   models: AgentModelChoice[]
+}
+
+export type AgentVisibilityPreferences = {
+  favorites: OrchestrationAgentId[]
+  hidden: OrchestrationAgentId[]
+  onlyShowFavorites: boolean
 }
 
 export type SubtaskStatus =
@@ -219,4 +229,5 @@ export type OrchestrationBoardState = {
   memory: MemoryBackendSettings
   redlines: SafetyRedlines
   agentCatalog: AgentCatalogItem[]
+  agentPreferences: AgentVisibilityPreferences
 }

@@ -214,7 +214,13 @@ function OptionRow(props: {
         layout === 'menu' && 'pl-2'
       )}
     >
-      <span id={labelId} className="text-xs text-muted-foreground">
+      <span
+        id={labelId}
+        className={cn(
+          'text-xs text-muted-foreground',
+          layout === 'inline' && descriptor.id === 'contextSize' && 'sr-only'
+        )}
+      >
         {label}
       </span>
       <ToggleGroup

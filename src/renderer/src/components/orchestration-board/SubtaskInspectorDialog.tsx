@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import type {
   AgentCatalogItem,
+  AgentVisibilityPreferences,
   EngineSelection,
   ExternalWaitItem,
   SubtaskItem
@@ -27,6 +28,7 @@ type SubtaskInspectorDialogProps = {
   bigTaskTitle: string
   externalWait?: ExternalWaitItem
   catalog: readonly AgentCatalogItem[]
+  agentPreferences?: AgentVisibilityPreferences
   onClose: () => void
   onSave: (
     subtaskId: string,
@@ -44,6 +46,7 @@ function SubtaskInspectorDialogBody({
   bigTaskTitle,
   externalWait,
   catalog,
+  agentPreferences,
   onClose,
   onSave,
   onOpenSession,
@@ -103,7 +106,12 @@ function SubtaskInspectorDialogBody({
 
           <div className="flex flex-col gap-1.5">
             <Label variant="settings">Agent / 模型 / 档位</Label>
-            <EngineTriplePicker catalog={catalog} value={engine} onChange={setEngine} />
+            <EngineTriplePicker
+              catalog={catalog}
+              agentPreferences={agentPreferences}
+              value={engine}
+              onChange={setEngine}
+            />
             {crossAgentChange ? (
               <div className="flex flex-col gap-1.5 rounded-md border border-border bg-muted/40 p-2">
                 <p className="text-2xs text-foreground">
@@ -166,7 +174,9 @@ function SubtaskInspectorDialogBody({
                       <span className="ml-2 text-foreground">{run.summary}</span>
                     </div>
                     <span className="shrink-0 font-mono text-3xs text-muted-foreground">
-                      {run.engine.agent} · {run.engine.model} ({run.engine.effort})
+                      {run.engine.agent} · {run.engine.model || '默认'}
+                      {run.engine.effort ? ` (${run.engine.effort})` : ''}
+                      {run.engine.contextSize === 'max' ? ' · Max' : ''}
                     </span>
                   </div>
                 ))}

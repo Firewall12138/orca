@@ -13,8 +13,8 @@ import {
   parseLegacyCatalogEntries
 } from './agent-model-catalog-row-codec'
 
-// Rediscover older catalogs that never retained context presets.
-const SCHEMA_VERSION = 4
+// Rediscover older catalogs that lacked per-model TRAE effort/contextSize variants.
+const SCHEMA_VERSION = 5
 const SAVE_COALESCE_MS = 500
 const MAX_RETRY_DELAY_MS = 60_000
 

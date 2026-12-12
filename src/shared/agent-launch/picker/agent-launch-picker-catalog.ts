@@ -112,6 +112,21 @@ export function agentPickerEntryOptions(
           ]
         : []
     }
+    if (option.id === 'contextSize' && live.contextSizes !== undefined) {
+      return live.contextSizes.length > 0
+        ? [
+            {
+              ...option,
+              kind: {
+                type: 'select' as const,
+                choices: live.contextSizes,
+                defaultValue: live.defaultContextSize ?? live.contextSizes[0]!.value,
+                ...(live.defaultContextSize ? { defaultIsCliDefault: true as const } : {})
+              }
+            }
+          ]
+        : []
+    }
     if (option.id !== 'effort') {
       return [option]
     }
@@ -185,6 +200,10 @@ export function agentPickerUsesComposerModelMenu(
 }
 
 export function agentPickerModelFromCatalogModel(model: CatalogModel): AgentPickerModel {
+  const contextOption = model.options.find(
+    (option) => option.id === 'contextSize' && option.kind.type === 'select'
+  )
+  const contextChoices = contextOption?.kind.type === 'select' ? contextOption.kind.choices : []
   return {
     id: model.id,
     label: model.label,
@@ -192,7 +211,11 @@ export function agentPickerModelFromCatalogModel(model: CatalogModel): AgentPick
     isDefault: model.isDefault === true,
     efforts: model.options.flatMap((option) =>
       option.id === 'effort' && option.kind.type === 'select' ? option.kind.choices : []
-    )
+    ),
+    ...(contextChoices.length > 0 ? { contextSizes: contextChoices } : {}),
+    ...(contextOption?.kind.type === 'select' && contextOption.kind.defaultValue
+      ? { defaultContextSize: contextOption.kind.defaultValue }
+      : {})
   }
 }
 

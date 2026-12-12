@@ -75,8 +75,11 @@ export function canSetAcpOptionWhileIdle(
     session.journalClosed === null &&
     !session.closeRequested &&
     !session.turns.running &&
-    (input.key === 'model' || input.key === 'contextSize') &&
-    session.options.write(input.key, input.value)?.method === 'config'
+    (((input.key === 'model' || input.key === 'contextSize') &&
+      session.options.write(input.key, input.value)?.method === 'config') ||
+      ((input.key === 'model' || input.key === 'effort' || input.key === 'contextSize') &&
+        session.spec.dialect.modelVariantFamilies !== undefined &&
+        session.options.write(input.key, input.value) !== null))
   )
 }
 

@@ -38,6 +38,39 @@ describe('buildTraeAcpLaunchArgs', () => {
       'serve'
     ])
   })
+
+  it('clamps unsupported model/effort pairs at launch time so Trae never rejects the start', () => {
+    expect(
+      buildTraeAcpLaunchArgs({ model: 'gpt-6.2-sol', effort: 'max', contextSize: 'max' })
+    ).toEqual([
+      '-c',
+      'model="gpt-6.2-sol"',
+      '-c',
+      'model_backend_variant="max"',
+      '-c',
+      'model_reasoning_effort="xhigh"',
+      'acp',
+      'serve'
+    ])
+    expect(
+      buildTraeAcpLaunchArgs({ model: 'glm-5.4', effort: 'xhigh', contextSize: 'max' })
+    ).toEqual([
+      '-c',
+      'model="glm-5.4"',
+      '-c',
+      'model_backend_variant="max"',
+      '-c',
+      'model_reasoning_effort="max"',
+      'acp',
+      'serve'
+    ])
+    expect(buildTraeAcpLaunchArgs({ model: 'Doubao-Seed-Code', effort: 'high' })).toEqual([
+      '-c',
+      'model="Doubao-Seed-Code"',
+      'acp',
+      'serve'
+    ])
+  })
 })
 
 describe('parseTraeModelListing', () => {
@@ -65,16 +98,10 @@ describe('parseTraeModelListing', () => {
       label: 'GLM-5.4',
       defaultContextSize: 'standard'
     })
-    expect(models[0].efforts.map((entry) => entry.value)).toEqual([
-      'low',
-      'medium',
-      'high',
-      'xhigh',
-      'max'
-    ])
+    expect(models[0].efforts.map((entry) => entry.value)).toEqual(['low', 'medium', 'high', 'max'])
     expect(models[0].contextSizes).toEqual([
       { value: 'standard', label: '200K' },
-      { value: 'max', label: 'Max (1M)' }
+      { value: 'max', label: '1M', description: 'Max context' }
     ])
   })
 })

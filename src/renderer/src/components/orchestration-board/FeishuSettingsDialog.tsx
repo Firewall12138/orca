@@ -15,6 +15,7 @@ import type {
   EngineSelection,
   OrchestrationBoardState
 } from '../../../../shared/orchestration-board/orchestration-board-types'
+import { AgentPreferencesSettingsTab } from './AgentPreferencesSettingsTab'
 import { EngineTriplePicker } from './EngineTriplePicker'
 import { FeishuBridgeSettingsTab } from './FeishuBridgeSettingsTab'
 import { MemoryBackendSettingsTab } from './MemoryBackendSettingsTab'
@@ -73,10 +74,15 @@ export function FeishuSettingsDialog({
         <Tabs defaultValue="feishu">
           <TabsList>
             <TabsTrigger value="feishu">飞书桥接</TabsTrigger>
+            <TabsTrigger value="agents">智能体管理</TabsTrigger>
             <TabsTrigger value="roster">Vocaloid 8 槽位</TabsTrigger>
             <TabsTrigger value="memory">记忆后端与红线</TabsTrigger>
             <TabsTrigger value="shortcuts">快捷键</TabsTrigger>
           </TabsList>
+
+          <TabsContent value="agents" className="mt-3">
+            <AgentPreferencesSettingsTab state={state} onCommitState={onCommitState} />
+          </TabsContent>
 
           <TabsContent value="feishu" className="mt-3">
             <FeishuBridgeSettingsTab
@@ -118,10 +124,11 @@ export function FeishuSettingsDialog({
                   </div>
                   <EngineTriplePicker
                     catalog={state.agentCatalog}
+                    agentPreferences={state.agentPreferences}
                     value={bot.defaultEngine}
                     onChange={(next) => updateBotEngine(bot.id, next)}
                     compact
-                    className="sm:w-[320px]"
+                    className="sm:w-[360px]"
                   />
                 </div>
               ))}

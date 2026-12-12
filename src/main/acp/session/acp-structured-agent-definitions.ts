@@ -52,7 +52,9 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
     restingOptions: {
       acceptsKey: (key) =>
         isAcpStructuredOptionKey(key) ||
-        (spec.dialect.contextConfigId !== undefined && key === 'contextSize') ||
+        ((spec.dialect.contextConfigId !== undefined ||
+          spec.dialect.modelVariantFamilies?.supportsContextSize === true) &&
+          key === 'contextSize') ||
         (spec.dialect.fastConfigId !== undefined && key === 'fastMode') ||
         (spec.dialect.interactionModes !== undefined && key === 'interactionMode'),
       // Populate catalogs from live agents.

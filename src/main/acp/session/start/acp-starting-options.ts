@@ -60,6 +60,80 @@ async function applyStartingOption(
   }
 }
 
+const ORDERED_EFFORT_LEVELS = [
+  'none',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+  'ultra'
+] as const
+
+function clampOrderedEffort(requested: string, offered: readonly string[]): string | null {
+  const reqIdx = ORDERED_EFFORT_LEVELS.indexOf(
+    requested.toLowerCase() as (typeof ORDERED_EFFORT_LEVELS)[number]
+  )
+  if (reqIdx === -1 || offered.length === 0) {
+    return null
+  }
+  let best: string | null = null
+  let bestDist = Number.POSITIVE_INFINITY
+  for (const candidate of offered) {
+    const idx = ORDERED_EFFORT_LEVELS.indexOf(
+      candidate.toLowerCase() as (typeof ORDERED_EFFORT_LEVELS)[number]
+    )
+    if (idx === -1) {
+      continue
+    }
+    const dist = Math.abs(idx - reqIdx)
+    if (dist < bestDist) {
+      best = candidate
+      bestDist = dist
+    }
+  }
+  return best
+}
+
+function resolveCompatibleStartingValue(
+  options: AcpStructuredOptions,
+  key: (typeof STARTING_OPTIONS)[number]['key'],
+  value: string
+): string | null {
+  if (key !== 'effort' && key !== 'contextSize') {
+    return value
+  }
+  const menu = options.read()
+  const currentModel = menu.models.find((m) => m.id === menu.current.model)
+  if (!currentModel) {
+    return value
+  }
+  if (key === 'contextSize') {
+    const choices = currentModel.contextSizes ?? []
+    if (choices.length === 0) {
+      return null
+    }
+    return choices.some((c) => c.value === value)
+      ? value
+      : (currentModel.defaultContextSize ?? null)
+  }
+  if (currentModel.effortsKnown === false) {
+    return value
+  }
+  const efforts = currentModel.efforts
+  if (efforts.length === 0) {
+    return null
+  }
+  if (efforts.some((c) => c.value === value)) {
+    return value
+  }
+  return clampOrderedEffort(
+    value,
+    efforts.map((c) => c.value)
+  )
+}
+
 export async function applyAcpStartingOptions(input: StartingOptionsInput): Promise<void> {
   const { launch, options } = input
   const agentName = acpAgentName(launch.spec.agent)
@@ -70,17 +144,23 @@ export async function applyAcpStartingOptions(input: StartingOptionsInput): Prom
     options.adoptLaunchModel(launch.launchModel)
   }
   // A model change refreshes the other controls, so apply its context and effort afterward.
+  const appliedTargets: Partial<Record<(typeof STARTING_OPTIONS)[number]['key'], string>> = {}
   for (const option of STARTING_OPTIONS) {
     const { key } = option
-    const value = launch.startupOptions?.[key]
-    if (value === undefined) {
+    const requested = launch.startupOptions?.[key]
+    if (requested === undefined) {
       continue
     }
+    const value = resolveCompatibleStartingValue(options, key, requested)
+    if (value === null) {
+      continue
+    }
+    appliedTargets[key] = value
     await applyStartingOption(input, option, value)
   }
   const current = options.read().current
   for (const { key, label } of STARTING_OPTIONS) {
-    const value = launch.startupOptions?.[key]
+    const value = appliedTargets[key]
     if (value !== undefined && String(current[key]) !== value) {
       throw new Error(`${agentName} did not retain the selected ${label}: ${value}`)
     }

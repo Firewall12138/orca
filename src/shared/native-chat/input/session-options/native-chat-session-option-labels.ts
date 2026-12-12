@@ -124,6 +124,9 @@ export function nativeChatSessionChoiceLabel(
   if (optionId === 'serviceTier' && choice.value === 'default') {
     return say('standard')
   }
+  if (optionId === 'contextSize') {
+    return choice.label
+  }
   const id = levelId(LEVEL_IDS, choice.value)
   return id ? say(id) : choice.label
 }

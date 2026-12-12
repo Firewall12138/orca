@@ -1,9 +1,13 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { TUI_AGENT_AUTO_PICK_ORDER } from '../../shared/agent-launch/catalog/tui-agent-selection'
+import { BOT_AGENTS } from '../../shared/bots/bot-agents'
+import type { BotAgent } from '../../shared/bot-types'
 import { botFolderName } from '../../shared/bots/bot-folder-name'
 import type { BotLaunch } from '../../shared/bots/bot-launch'
 import type { BotController } from '../bots/bot-controller'
+import { detectInstalledAgentsWithShellPathHydration } from '../preflight/installed-agent-detection'
 import { VOCALOID_BOT_SPECS, type VocaloidBotSpec } from './orchestration-board-vocaloid-souls'
 
 export type VocaloidProvisionResult = {
@@ -27,6 +31,25 @@ function buildSpecLaunch(spec: VocaloidBotSpec): BotLaunch | undefined {
   }
 }
 
+const BOT_AGENT_SET = new Set<string>(BOT_AGENTS)
+
+export function resolveVocaloidSpecTarget(
+  spec: VocaloidBotSpec,
+  installedAgents: ReadonlySet<string>
+): { agent: BotAgent; launch: BotLaunch | undefined } {
+  if (installedAgents.size === 0 || installedAgents.has(spec.agent)) {
+    return { agent: spec.agent, launch: buildSpecLaunch(spec) }
+  }
+  const fallback =
+    TUI_AGENT_AUTO_PICK_ORDER.find(
+      (candidate) => BOT_AGENT_SET.has(candidate) && installedAgents.has(candidate)
+    ) ?? BOT_AGENTS.find((candidate) => installedAgents.has(candidate))
+  if (fallback) {
+    return { agent: fallback as BotAgent, launch: undefined }
+  }
+  return { agent: spec.agent, launch: buildSpecLaunch(spec) }
+}
+
 async function readTextSafe(filePath: string): Promise<string> {
   try {
     return await readFile(filePath, 'utf8')
@@ -45,15 +68,20 @@ export async function provisionVocaloidBots(
     return result
   }
   const existingByName = new Map(bots.list().map((bot) => [bot.name.trim().toLowerCase(), bot]))
+  const installedList = await detectInstalledAgentsWithShellPathHydration().catch(
+    () => [] as string[]
+  )
+  const installedAgents = new Set(installedList)
   for (const spec of VOCALOID_BOT_SPECS) {
     const key = spec.name.trim().toLowerCase()
     const existing = existingByName.get(key)
-    const launch = buildSpecLaunch(spec)
+    const target = resolveVocaloidSpecTarget(spec, installedAgents)
+    const launch = target.launch
     if (!existing) {
       try {
         const created = await bots.create({
           name: spec.name,
-          agent: spec.agent,
+          agent: target.agent,
           avatarColor: spec.avatarColor,
           ...(launch ? { launch } : {})
         })

@@ -37,7 +37,8 @@ export async function launchNativeSubtaskSession(input: {
   const prompt = assembleSubtaskLaunchPrompt(input)
   const sessionOptions: Record<string, string> = {
     ...(input.engine.model ? { model: input.engine.model } : {}),
-    ...(input.engine.effort ? { effort: input.engine.effort } : {})
+    ...(input.engine.effort ? { effort: input.engine.effort } : {}),
+    ...(input.engine.contextSize ? { contextSize: input.engine.contextSize } : {})
   }
   const outcome = launchAgentInNewTabWithOutcome(
     {

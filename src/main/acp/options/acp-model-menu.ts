@@ -54,6 +54,10 @@ export function acpModelMenuModels(input: {
     }
   }
   const variantEffortsByFamily = dialect.modelVariantFamilies?.effortsByFamily?.(rawModels)
+  const variantContextSizesByFamily =
+    availableModels.length > 0
+      ? dialect.modelVariantFamilies?.contextSizesByFamily?.(availableModels)
+      : undefined
   const familyEffortsById =
     availableModels.length > 0 ? dialect.familyEfforts?.(availableModels, modelOption) : undefined
   return listed.map((model) => {
@@ -61,6 +65,7 @@ export function acpModelMenuModels(input: {
     const variantEfforts = variantEffortsByFamily
       ? variantEffortsByFamily.get(model.id)
       : dialect.modelVariantFamilies?.efforts(model.id, rawModels)
+    const variantContextSizes = variantContextSizesByFamily?.get(model.id)
     // The running model's live menu outranks variants advertised for its family.
     const advertised =
       (info ? dialect.modelEfforts?.(info) : undefined) ??
@@ -84,6 +89,14 @@ export function acpModelMenuModels(input: {
         : sessionMenu),
       ...(advertised?.declaredDefaultEffort !== undefined
         ? { declaredDefaultEffort: advertised.declaredDefaultEffort }
+        : {}),
+      ...(variantContextSizes
+        ? {
+            contextSizes: variantContextSizes.contextSizes,
+            ...(variantContextSizes.defaultContextSize
+              ? { defaultContextSize: variantContextSizes.defaultContextSize }
+              : {})
+          }
         : {})
     }
   })
@@ -147,24 +160,29 @@ export function acpCurrentModelAndEffort(
       : null
   const rawEffort = effortOption?.currentValue
   const effort = rawEffort !== undefined ? toOrcaEffort(dialect, rawEffort) : split?.effort
+  const configContextSize = acpContextSizeOption(
+    configOptions,
+    dialect.contextConfigId
+  )?.currentValue
+  const contextSize = configContextSize ?? split?.contextSize
   return {
     model: split?.model ?? valid,
     effort,
-    ...(acpContextSizeOption(configOptions, dialect.contextConfigId)
-      ? { contextSize: acpContextSizeOption(configOptions, dialect.contextConfigId)!.currentValue }
-      : {})
+    ...(contextSize !== undefined ? { contextSize } : {})
   }
 }
 
 export function acpVariantModelEfforts(
-  dialect: Pick<AcpDialect, 'invalidOptionValue' | 'modelVariantFamilies'>,
+  dialect: Pick<AcpDialect, 'invalidOptionValue' | 'modelVariantFamilies' | 'preferSessionModels'>,
   configOptions: readonly SessionConfigOption[],
   state: SessionModelState | null
 ) {
   if (!dialect.modelVariantFamilies) {
     return undefined
   }
-  const modelOption = acpSelectByCategory(configOptions, 'model')
+  const modelOption = dialect.preferSessionModels
+    ? null
+    : acpSelectByCategory(configOptions, 'model')
   const { model } = acpCurrentModelAndEffort(dialect, configOptions, state)
   return model
     ? dialect.modelVariantFamilies.efforts(model, acpListedModels(modelOption, state))
@@ -174,13 +192,17 @@ export function acpVariantModelEfforts(
 export function acpEffortAvailability(
   dialect: Pick<
     AcpDialect,
-    'clampsUnlistedEffort' | 'invalidOptionValue' | 'modelVariantFamilies' | 'wireEffortValue'
+    | 'clampsUnlistedEffort'
+    | 'invalidOptionValue'
+    | 'modelVariantFamilies'
+    | 'wireEffortValue'
+    | 'preferSessionModels'
   >,
   configOptions: readonly SessionConfigOption[],
   state: SessionModelState | null,
   value: string
 ): { offers: boolean; refuses: boolean } {
-  const effortOption = acpEffortOption(configOptions)
+  const effortOption = dialect.preferSessionModels ? null : acpEffortOption(configOptions)
   if (effortOption) {
     const offers = Boolean(
       dialect.clampsUnlistedEffort ||
@@ -192,7 +214,9 @@ export function acpEffortAvailability(
   if (!variant) {
     return { offers: false, refuses: false }
   }
-  const offers = variant.efforts.some((choice) => choice.value === value)
+  const offers = Boolean(
+    dialect.clampsUnlistedEffort || variant.efforts.some((choice) => choice.value === value)
+  )
   return { offers, refuses: !offers }
 }
 
@@ -226,7 +250,8 @@ export function buildAcpOptionsMenu(
   })
   const confirmed = [
     ...(current.model ? ['model'] : []),
-    ...(current.effort !== undefined ? ['effort'] : [])
+    ...(current.effort !== undefined ? ['effort'] : []),
+    ...(current.contextSize !== undefined ? ['contextSize'] : [])
   ]
   const result = withFastModeOption(
     {
@@ -235,6 +260,7 @@ export function buildAcpOptionsMenu(
       current: {
         ...(current.model ? { model: current.model } : {}),
         ...(current.effort !== undefined ? { effort: current.effort } : {}),
+        ...(current.contextSize !== undefined ? { contextSize: current.contextSize } : {}),
         confirmed
       }
     },

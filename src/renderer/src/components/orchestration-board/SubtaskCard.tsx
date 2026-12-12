@@ -114,7 +114,7 @@ export function SubtaskCard({
 
       <div
         className="flex items-center gap-1.5 text-3xs text-muted-foreground"
-        title={`${subtask.engine.agent.toUpperCase()} · ${subtask.engine.model} (${subtask.engine.effort})`}
+        title={`${subtask.engine.agent.toUpperCase()} · ${subtask.engine.model || '默认'}${subtask.engine.effort ? ` (${subtask.engine.effort})` : ''}${subtask.engine.contextSize === 'max' ? ' · Max' : ''}`}
       >
         <span className={cn('size-1.5 shrink-0 rounded-full', statusDotClass(subtask.status))} />
         {subtask.status === 'waiting' && subtask.queueOrder > 0 && !externalWait ? (

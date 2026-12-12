@@ -1,6 +1,7 @@
 import { acpEffortOption, acpWithCurrentMode } from './acp-select-choices'
 import * as menu from './acp-model-menu'
 import { acpContextSizeOption } from './acp-context-size-options'
+import { acpWriteAlreadySatisfied } from './acp-option-satisfaction'
 export type { AcpOptionWrite } from './acp-model-menu'
 import { acpInitializeForkSupport } from '../capabilities/acp-fork-support'
 import { acpSessionSlashCommand } from './acp-session-slash-command'
@@ -148,28 +149,10 @@ export class AcpStructuredOptions {
     if (
       key === 'interactionMode' ||
       needsModelWrite ||
-      write.method !== 'config' ||
       this.writing > 0 ||
       this.unsettled.size > 0 ||
-      this.unobservedCurrent.has(key)
-    ) {
-      return false
-    }
-    const opt = this.idSelect(write.configId)
-    if (
-      !opt ||
-      opt.currentValue !== write.value ||
-      this.dialect.invalidOptionValue?.(key, opt.currentValue)
-    ) {
-      return false
-    }
-    // Switching from a split `model#variant` back to plain `model` must still write to reset variant.
-    const prev = key === 'model' ? this.appliedInput.get('model') : undefined
-    if (
-      prev &&
-      prev !== value &&
-      this.dialect.chatModelSplitsVariant &&
-      menu.acpChatModel(this.dialect, prev, opt) !== prev
+      this.unobservedCurrent.has(key) ||
+      !acpWriteAlreadySatisfied(this, key, value, write)
     ) {
       return false
     }
@@ -240,6 +223,9 @@ export class AcpStructuredOptions {
   adoptModel(modelId: string): void {
     if (this.models) {
       this.models = { ...this.models, currentModelId: modelId }
+      for (const key of ['model', 'effort', 'contextSize']) {
+        this.unobservedCurrent.delete(key)
+      }
     }
   }
 
@@ -260,9 +246,7 @@ export class AcpStructuredOptions {
       .map((row) => acpSessionSlashCommand(row, this.dialect, this.isBuiltin(row, commands)))
   }
 
-  readCommands(): AgentSessionSlashCommand[] | undefined {
-    return this.commands
-  }
+  readCommands = (): AgentSessionSlashCommand[] | undefined => this.commands
 
   offersEffort = (value: string): boolean =>
     menu.acpEffortAvailability(this.dialect, this.configOptions, this.models, value).offers
@@ -297,9 +281,8 @@ export class AcpStructuredOptions {
     })
   }
 
-  startListing(): AgentModelCatalogLiveListing {
-    return withLiveCatalogListing(this.read(), this.configuredDefault()).catalogListing
-  }
+  startListing = (): AgentModelCatalogLiveListing =>
+    withLiveCatalogListing(this.read(), this.configuredDefault()).catalogListing
 
   reported(): Readonly<Record<string, string>> {
     const { current } = this.read()
@@ -355,7 +338,13 @@ export class AcpStructuredOptions {
   contextSizeOption = (): SelectOption | null =>
     acpContextSizeOption(this.configOptions, this.dialect.contextConfigId)
 
-  private idSelect(id: string | undefined): SelectOption | null {
+  supportsContextSize = (): boolean =>
+    this.contextSizeOption() !== null ||
+    this.dialect.modelVariantFamilies?.supportsContextSize === true
+
+  currentRawModelId = (): string | undefined => this.models?.currentModelId
+
+  idSelect(id: string | undefined): SelectOption | null {
     const option = id ? this.configOptions.find((entry) => entry.id === id) : undefined
     return option && isSelect(option) ? option : null
   }

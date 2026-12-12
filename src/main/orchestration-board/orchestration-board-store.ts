@@ -3,15 +3,20 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { createInitialOrchestrationBoardState } from '../../shared/orchestration-board/orchestration-board-defaults'
 import {
-  createInitialOrchestrationBoardState,
-  DEFAULT_AGENT_CATALOG
-} from '../../shared/orchestration-board/orchestration-board-defaults'
+  mergeUniversalAgentCatalog,
+  modelChoiceFromSessionOption,
+  normalizeAgentVisibilityPreferences
+} from '../../shared/orchestration-board/orchestration-agent-catalog'
 import type {
   AgentCatalogItem,
+  AgentModelChoice,
   OrchestrationBoardState,
   RichAttachment
 } from '../../shared/orchestration-board/orchestration-board-types'
+import { agentModelCatalogStore } from '../native-chat/agent-model-catalog/agent-model-catalog-store'
+import { detectInstalledAgentsWithShellPathHydration } from '../preflight/installed-agent-detection'
 import { parseTraeModelListing } from '../trae/trae-model-catalog'
 
 const STATE_CHANNEL = 'orchestrationBoard:stateChanged'
@@ -45,7 +50,8 @@ function mergeWithDefaults(raw: Partial<OrchestrationBoardState>): Orchestration
     },
     vocaloidRoster: raw.vocaloidRoster?.length ? raw.vocaloidRoster : base.vocaloidRoster,
     probeScripts: raw.probeScripts?.length ? raw.probeScripts : base.probeScripts,
-    agentCatalog: raw.agentCatalog?.length ? raw.agentCatalog : DEFAULT_AGENT_CATALOG
+    agentCatalog: mergeUniversalAgentCatalog({ persisted: raw.agentCatalog }),
+    agentPreferences: normalizeAgentVisibilityPreferences(raw.agentPreferences)
   }
 }
 
@@ -66,22 +72,36 @@ async function discoverTraeModels(): Promise<AgentCatalogItem['models'] | null> 
       }
       const parsed = parseTraeModelListing(res.stdout)
       if (parsed.length > 0) {
-        return parsed.map((row) => ({
-          id: row.id,
-          label: row.label,
-          efforts:
-            row.efforts.length > 0
-              ? row.efforts.map((entry) => entry.value)
-              : ['low', 'medium', 'high', 'xhigh', 'max'],
-          defaultEffort: row.defaultEffort ?? 'high',
-          supportsMaxContext: Boolean(row.contextSizes && row.contextSizes.length > 1)
-        }))
+        return parsed.map(modelChoiceFromSessionOption)
       }
     } catch {
       // Try next binary candidate.
     }
   }
   return null
+}
+
+function collectLiveModelsFromCatalogStore(): Map<string, AgentModelChoice[]> {
+  const bestByAgent = new Map<string, { at: number; count: number; models: AgentModelChoice[] }>()
+  for (const entry of agentModelCatalogStore.listEntries()) {
+    if (!entry.models.length || entry.unavailable) {
+      continue
+    }
+    const at = entry.live?.at ?? entry.discovered?.at ?? 0
+    const prev = bestByAgent.get(entry.agent)
+    if (
+      !prev ||
+      entry.models.length > prev.count ||
+      (entry.models.length === prev.count && at > prev.at)
+    ) {
+      bestByAgent.set(entry.agent, {
+        at,
+        count: entry.models.length,
+        models: entry.models.map(modelChoiceFromSessionOption)
+      })
+    }
+  }
+  return new Map([...bestByAgent.entries()].map(([agent, info]) => [agent, info.models]))
 }
 
 class OrchestrationBoardStore {
@@ -115,16 +135,26 @@ class OrchestrationBoardStore {
   }
 
   async refreshAgentCatalog(): Promise<OrchestrationBoardState> {
-    const current = await this.getState()
-    const traeModels = await discoverTraeModels()
-    if (!traeModels) {
-      return current
+    await this.getState()
+    const [installedList, traeModels] = await Promise.all([
+      detectInstalledAgentsWithShellPathHydration().catch(() => [] as string[]),
+      discoverTraeModels()
+    ])
+    const liveModelsByAgent = collectLiveModelsFromCatalogStore()
+    if (traeModels && !liveModelsByAgent.has('trae')) {
+      liveModelsByAgent.set('trae', traeModels)
+    }
+    const installedAgents = new Set(installedList)
+    if (traeModels) {
+      installedAgents.add('trae')
     }
     return this.mutate((prev) => ({
       ...prev,
-      agentCatalog: prev.agentCatalog.map((item) =>
-        item.id === 'trae' ? { ...item, available: true, models: traeModels } : item
-      )
+      agentCatalog: mergeUniversalAgentCatalog({
+        persisted: prev.agentCatalog,
+        liveModelsByAgent,
+        installedAgents: installedAgents.size > 0 ? installedAgents : undefined
+      })
     }))
   }
 

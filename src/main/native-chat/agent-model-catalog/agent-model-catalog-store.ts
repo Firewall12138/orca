@@ -141,14 +141,15 @@ export class AgentModelCatalogStore {
   }
 
   /** Whether any account's catalog of `agent` is saved here. */
-  hasEntryForAgent(agent: string): boolean {
-    return [...this.entries.values()].some((entry) => entry.agent === agent)
-  }
+  hasEntryForAgent = (agent: string): boolean =>
+    [...this.entries.values()].some((entry) => entry.agent === agent)
+
+  /** Snapshot of cached/discovered catalog entries across all agents. */
+  listEntries = (): readonly AgentModelCatalogEntry[] => [...this.entries.values()]
 
   /** Live saves must not delay account-level discovery. */
-  isStale(entry: AgentModelCatalogEntry): boolean {
-    return agentModelCatalogEntryIsStale(entry, this.dueEntries.has(entry.fingerprint), this.now())
-  }
+  isStale = (entry: AgentModelCatalogEntry): boolean =>
+    agentModelCatalogEntryIsStale(entry, this.dueEntries.has(entry.fingerprint), this.now())
 
   failureDetail = (fingerprint: string): string | null => this.failures.detail(fingerprint)
 

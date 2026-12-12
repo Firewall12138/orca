@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/class-names'
 import type {
   AgentCatalogItem,
+  AgentVisibilityPreferences,
   EngineSelection,
   RichAttachment
 } from '../../../../shared/orchestration-board/orchestration-board-types'
@@ -51,10 +52,12 @@ export type RichConfirmRequest = {
 function RichConfirmDialogBody({
   request,
   catalog,
+  agentPreferences,
   onClose
 }: {
   request: RichConfirmRequest
   catalog: readonly AgentCatalogItem[]
+  agentPreferences?: AgentVisibilityPreferences
   onClose: () => void
 }): React.JSX.Element {
   const [note, setNote] = useState('')
@@ -127,7 +130,12 @@ function RichConfirmDialogBody({
         (request.mode === 'staging_to_subtask' && subtaskDropAction === 'urgent') ? (
           <div className="flex flex-col gap-1.5">
             <Label variant="settings">执行引擎（Agent / 模型 / 档位）</Label>
-            <EngineTriplePicker catalog={catalog} value={engine} onChange={setEngine} />
+            <EngineTriplePicker
+              catalog={catalog}
+              agentPreferences={agentPreferences}
+              value={engine}
+              onChange={setEngine}
+            />
           </div>
         ) : null}
 
@@ -224,10 +232,12 @@ function RichConfirmDialogBody({
 export function RichConfirmDialog({
   request,
   catalog,
+  agentPreferences,
   onClose
 }: {
   request: RichConfirmRequest | null
   catalog: readonly AgentCatalogItem[]
+  agentPreferences?: AgentVisibilityPreferences
   onClose: () => void
 }): React.JSX.Element {
   if (!request) {
@@ -238,6 +248,7 @@ export function RichConfirmDialog({
       key={`${request.mode}:${request.title}`}
       request={request}
       catalog={catalog}
+      agentPreferences={agentPreferences}
       onClose={onClose}
     />
   )

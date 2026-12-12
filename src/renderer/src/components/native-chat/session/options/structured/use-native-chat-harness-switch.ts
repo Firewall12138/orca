@@ -200,11 +200,12 @@ export function useNativeChatHarnessSwitch(args: {
 function pickedSwitchSummary(
   picked: NativeChatComposerTargetSelection
 ): NativeChatComposerPickedSwitch {
-  const { model, effort, fastMode, serviceTier } = picked.options ?? {}
+  const { model, effort, contextSize, fastMode, serviceTier } = picked.options ?? {}
   return {
     agent: picked.agent,
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
+    ...(contextSize ? { contextSize } : {}),
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {})
   }
