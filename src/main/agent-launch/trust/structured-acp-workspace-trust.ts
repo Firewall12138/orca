@@ -31,7 +31,12 @@ export async function prepareStructuredAcpWorkspaceTrust(
     HOME: readEnvironmentVariable(env, 'HOME'),
     USERPROFILE: readEnvironmentVariable(env, 'USERPROFILE')
   })
-  if (!isAbsolute(workspacePath) || isTooBroadToPreTrust(workspacePath, [agentHome, homedir()])) {
+  const homes = [agentHome, homedir()].flatMap((home) => [home, canonicalizeAgentTrustPath(home)])
+  if (
+    !isAbsolute(workspacePath) ||
+    !isAbsolute(agentHome) ||
+    isTooBroadToPreTrust(workspacePath, homes)
+  ) {
     return
   }
   try {
