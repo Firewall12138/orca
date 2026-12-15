@@ -1,4 +1,4 @@
-import { acpErrorDataWords } from '../transport/acp-errors'
+import { acpErrorDataWords, type AcpAgentError } from '../transport/acp-errors'
 import type { AcpDialect } from './acp-dialect'
 import type {
   StructuredAgentListedSelection,
@@ -45,6 +45,17 @@ const traeSwitchedEffort: StructuredAgentSwitchedEffort = (recorded, row) => {
     : undefined
 }
 
+function promptErrorDetail(error: AcpAgentError): string {
+  const dataMessage =
+    typeof error.data === 'object' && error.data !== null && 'message' in error.data
+      ? error.data.message
+      : undefined
+  const detail =
+    acpErrorDataWords(error.data) ??
+    (typeof dataMessage === 'string' && dataMessage.trim() ? dataMessage : error.message)
+  return `${detail || 'TRAE request failed'} (ACP ${error.code})`
+}
+
 export const TRAE_ACP_DIALECT: AcpDialect = {
   clientCapabilities: {
     elicitation: { form: {} },
@@ -69,6 +80,7 @@ export const TRAE_ACP_DIALECT: AcpDialect = {
   effortChangesModel: true,
   listedSelection: traeListedFamilySelection,
   switchedEffort: traeSwitchedEffort,
+  promptErrorDetail,
   historyProjection: projectTraeHistoryFrame,
   historyStartsWithAssistant: true,
   preferSessionModels: true,

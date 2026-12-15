@@ -56,12 +56,16 @@ export function selectedTraeHarnessModel(models: TraeHarnessModel[], selection: 
   if (!matched) {
     throw new Error(`TRAE did not provide Harness metadata for ${selection}`)
   }
+  if (new Set(ranked.filter((row) => row.rank === matched.rank).map((row) => row.model)).size > 1) {
+    throw new Error(`TRAE model selection is ambiguous: ${selection}`)
+  }
   const suffix = selection.slice(matched.alias.length)
   const variants = matched.model.business_metadata?.variants
   const max =
+    matched.alias.toLowerCase() === variants?.max_key?.toLowerCase() ||
     selection.toLowerCase() === variants?.max_key?.toLowerCase() ||
     suffix === '__max' ||
-    suffix.split('/').includes('max')
+    (Boolean(variants?.max_key) && suffix.split('/').includes('max'))
   const levels = matched.model.supported_reasoning_levels?.map((row) => row.effort) ?? []
   return {
     model: matched.model,

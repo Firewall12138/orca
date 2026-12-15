@@ -3,16 +3,16 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
 import type { AcpResumePreparationInput } from '../acp/launch/acp-launch-contract'
-import { runAgentModelCatalogListing } from '../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import { spawnCodexAppServerConnection } from '../codex/app-server/codex-app-server-connection'
 import { initializeCodexAppServerConnection } from '../codex/app-server/codex-app-server-handshake'
 import { resolveTraeCliHome } from './trae-cli-home'
 import { resolveSessionFilePath } from '../native-chat/session-file-resolver'
 import {
-  readTraeHarnessModels,
   selectedTraeHarnessModel,
-  sameTraeHarness
+  sameTraeHarness,
+  type TraeHarnessModel
 } from './trae-harness-model'
+import { traeConfigurationArgs } from './trae-launch-configuration'
 import {
   resolveTraeHarnessReceipt,
   readTraeSessionState,
@@ -33,7 +33,10 @@ const threadSchema = lazyZodSchema(() =>
   })
 )
 
-export async function prepareTraeHarnessResume(input: AcpResumePreparationInput) {
+export async function prepareTraeHarnessResume(
+  input: AcpResumePreparationInput,
+  models: TraeHarnessModel[]
+) {
   const home = resolveTraeCliHome(input.launch.env, homedir())
   const previous = await resolveTraeHarnessReceipt(input.dataDirectory, home, input.sessionId)
   const sourceId = previous.sessionId
@@ -53,14 +56,10 @@ export async function prepareTraeHarnessResume(input: AcpResumePreparationInput)
       ? previous
       : undefined
   }
-  const listing = await runAgentModelCatalogListing(
-    { ...input.launch, args: [...input.prefixArgs, 'debug', 'models'] },
-    { site: 'trae-harness-models', signal: input.signal }
-  )
-  const models = readTraeHarnessModels(listing)
   const state = await readTraeSessionState(sourcePath, input.signal)
   const confirmed = !state.inherited
   const saved = state.harness
+  const configured = input.model ? selectedTraeHarnessModel(models, input.model) : undefined
   const unchanged = async () => {
     if (await canFastResumeTrae(input.dataDirectory, home, sourceId, sourcePath)) {
       return { ...previous, resumePreference: 'resume' as const }
@@ -71,14 +70,18 @@ export async function prepareTraeHarnessResume(input: AcpResumePreparationInput)
   }
   if (
     confirmed &&
-    input.model &&
-    sameTraeHarness(saved, selectedTraeHarnessModel(models, input.model).model.harness_metadata)
+    configured?.model.model_provider_id &&
+    state.modelProvider === configured.model.model_provider_id &&
+    sameTraeHarness(saved, configured.model.harness_metadata)
   ) {
     return unchanged()
   }
   const rpcLaunch = {
     ...input.launch,
-    args: [...input.prefixArgs, 'app-server']
+    args: [
+      ...traeConfigurationArgs({ ...input.launch, prefixArgs: input.prefixArgs }),
+      'app-server'
+    ]
   }
   const context = new TraeHarnessContext()
   const connection = await spawnCodexAppServerConnection(rpcLaunch, {
@@ -105,7 +108,12 @@ export async function prepareTraeHarnessResume(input: AcpResumePreparationInput)
     }
     const selected = selectedTraeHarnessModel(models, selection)
     input.assertCurrent()
-    if (confirmed && sameTraeHarness(saved, selected.model.harness_metadata)) {
+    if (
+      confirmed &&
+      selected.model.model_provider_id &&
+      (state.modelProvider ?? source.modelProvider) === selected.model.model_provider_id &&
+      sameTraeHarness(saved, selected.model.harness_metadata)
+    ) {
       return unchanged()
     }
     if (source.status?.type === 'active' || source.status?.type === 'inProgress') {
@@ -150,9 +158,10 @@ export async function prepareTraeHarnessResume(input: AcpResumePreparationInput)
     if (
       result.id === sourceId ||
       executed.turnId !== contextId ||
+      (executed.modelProvider ?? result.modelProvider) !== model.model_provider_id ||
       !sameTraeHarness(executed.harness, model.harness_metadata)
     ) {
-      throw new Error('TRAE did not confirm the aligned conversation Harness')
+      throw new Error('TRAE did not confirm the aligned conversation provider and Harness')
     }
     const receipt = { sessionId: result.id, historySessionId }
     pendingReceipt = receipt

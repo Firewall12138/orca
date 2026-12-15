@@ -6,6 +6,22 @@ import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolu
 
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 
+export type AcpSessionLaunchHooks = { prepareLaunch?: AcpSessionLaunchPreparation }
+
+/** Resolve process-level selections after account preparation, including resume alignment. */
+export type AcpSessionLaunchPreparation = (input: {
+  launch: AcpStructuredLaunch
+  dataDirectory: string
+  signal?: AbortSignal
+  assertCurrent: () => void
+}) => Promise<
+  | {
+      args: string[]
+      resume?: { sessionId: string; historySessionId?: string; resumePreference?: 'resume' }
+    }
+  | undefined
+>
+
 export type AcpResumePreparationInput = {
   launch: ProviderProcessLaunch
   prefixArgs: readonly string[]

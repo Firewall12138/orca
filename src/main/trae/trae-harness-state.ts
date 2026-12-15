@@ -22,6 +22,7 @@ const contextSchema = lazyZodSchema(() =>
     type: z.literal('turn_context'),
     payload: z.looseObject({
       turn_id: z.string(),
+      model_provider: z.string().optional(),
       harness_metadata: traeHarnessMetadataSchema.optional()
     })
   })
@@ -51,7 +52,12 @@ export async function readTraeSessionState(path: string, signal?: AbortSignal) {
           }
           const line = Buffer.concat([segment, ...fragments]).toString('utf8')
           const context = contextSchema.parse(JSON.parse(line)).payload
-          return { harness: context.harness_metadata, turnId: context.turn_id, inherited: false }
+          return {
+            harness: context.harness_metadata,
+            modelProvider: context.model_provider,
+            turnId: context.turn_id,
+            inherited: false
+          }
         }
         fragments = []
         fragmentBytes = 0
@@ -75,6 +81,7 @@ export async function readTraeSessionState(path: string, signal?: AbortSignal) {
     .object({
       type: z.literal('session_meta'),
       payload: z.looseObject({
+        model_provider: z.string().optional(),
         harness_metadata: traeHarnessMetadataSchema.optional(),
         history_base: z.unknown().optional()
       })
@@ -82,6 +89,7 @@ export async function readTraeSessionState(path: string, signal?: AbortSignal) {
     .parse(JSON.parse(line))
   return {
     harness: parsed.payload.harness_metadata,
+    modelProvider: parsed.payload.model_provider,
     turnId: null,
     inherited: parsed.payload.history_base !== undefined
   }

@@ -10,11 +10,8 @@ import {
   KeptProviderRelayEndedError,
   KeptProviderRelayUnreachableError
 } from '../../provider-relay/provider-relay-kept-rebind'
-import type { StructuredAgentSessionAcquireInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { acpPrivateTempConnect } from './acp-private-temp'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
-import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
-import { agentSessionProviderHandleKey } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { AcpKeptLaunch, AcpLaunchSpec, AcpPreparedAccount } from './acp-launch-contract'
 import type { AcpStructuredConnection, ConnectAcpAgent } from '../process/acp-structured-connection'
 
@@ -32,55 +29,6 @@ type StoreLaunchBase = AcpSessionMigrationLaunch & {
   }
   accountHome?: AcpStructuredLaunch['accountHome']
   kept?: AcpKeptLaunch
-}
-
-export async function prepareAcpStructuredLaunch(
-  deps: Pick<AcpStructuredSessionAdapterDeps, 'resolveLaunch' | 'dataDirectory'>,
-  acquire: Pick<
-    StructuredAgentSessionAcquireInput,
-    'identity' | 'spawnToken' | 'permissionMode' | 'signal'
-  >,
-
-  closedBeforeSpawn: () => void
-): Promise<AcpStructuredLaunch> {
-  const resolveLaunch = () =>
-    deps.resolveLaunch({
-      identity: acquire.identity,
-      spawnToken: acquire.spawnToken,
-      ...(acquire.permissionMode ? { permissionMode: acquire.permissionMode } : {})
-    })
-  const launch = await prepareAcpLaunch(resolveLaunch, closedBeforeSpawn)
-  if (!launch.resume || !launch.spec.prepareResume) {
-    return launch
-  }
-  const prepared = await launch.spec.prepareResume({
-    launch,
-    prefixArgs: launch.prefixArgs,
-    sessionId: launch.resume.sessionId,
-    model: launch.intendedOptions?.model,
-    effort: launch.intendedOptions?.effort,
-    dataDirectory: deps.dataDirectory,
-    signal: acquire.signal,
-    assertCurrent: closedBeforeSpawn
-  })
-  closedBeforeSpawn()
-  return prepared
-    ? {
-        ...launch,
-        resume: {
-          ...launch.resume,
-          ...prepared,
-          ...(prepared.sessionId !== launch.resume.sessionId
-            ? { forkedFromKey: launch.resume.key }
-            : {}),
-          key: agentSessionProviderHandleKey({
-            transport: 'acp',
-            agent: launch.spec.agent,
-            nativeId: prepared.sessionId
-          })
-        }
-      }
-    : launch
 }
 
 /** Prepares the backend the launch resolved to, which the chat's account home pins. */
@@ -185,7 +133,7 @@ async function applyAcpSessionStore<Launch extends StoreLaunchBase>(
   }
 }
 
-function preparationFailureFor(closedBeforeSpawn: () => void) {
+export function preparationFailureFor(closedBeforeSpawn: () => void) {
   return (error: unknown): never => {
     closedBeforeSpawn()
     // Kept-relay settlement refusals match launchRelayedAcpAgent instead of misreporting launch preparation.

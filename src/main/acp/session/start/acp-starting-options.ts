@@ -101,6 +101,18 @@ function resolveCompatibleStartingValue(
   key: (typeof STARTING_OPTIONS)[number]['key'],
   value: string
 ): string | null {
+  if (key === 'model') {
+    const menu = options.read()
+    const exact = menu.models.find((model) => model.id === value)
+    if (exact) {
+      return exact.id
+    }
+    const name = value.toLowerCase()
+    const matches = menu.models.filter(
+      (model) => model.id.toLowerCase() === name || model.label.toLowerCase() === name
+    )
+    return matches.length === 1 ? matches[0].id : value
+  }
   if (key !== 'effort' && key !== 'contextSize') {
     return value
   }

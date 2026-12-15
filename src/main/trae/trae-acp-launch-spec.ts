@@ -12,7 +12,7 @@ import {
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { resolveSessionFilePath } from '../native-chat/session-file-resolver'
-import { prepareTraeHarnessResume } from './trae-harness-resume'
+import { prepareTraeSessionLaunch } from './trae-launch-options'
 import { captureTraeClosedCheckpoint, validateTraeResumeCheckpoint } from './trae-resume-checkpoint'
 
 const TRAE_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -80,7 +80,7 @@ export const TRAE_LAUNCH_SPEC: AcpLaunchSpec = {
   applyStartupOptions: true,
   env: {},
   dialect: TRAE_ACP_DIALECT,
-  prepareResume: prepareTraeHarnessResume,
+  prepareLaunch: prepareTraeSessionLaunch,
   captureClosedCheckpoint: captureTraeClosedCheckpoint,
   validateResumeCheckpoint: validateTraeResumeCheckpoint,
   historyCatchUp: 'user-message-id',

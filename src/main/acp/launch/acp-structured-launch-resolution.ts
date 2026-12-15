@@ -260,8 +260,14 @@ export function acpStructuredLaunchPart(
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),
         ...(model ? { launchModel: model } : {}),
         ...(startupOptions ? { startupOptions } : {}),
-        ...(record.options?.model || record.options?.effort
-          ? { intendedOptions: { model: record.options.model, effort: record.options.effort } }
+        ...(record.options?.model || record.options?.effort || record.options?.contextSize
+          ? {
+              intendedOptions: {
+                model: record.options.model,
+                effort: record.options.effort,
+                contextSize: record.options.contextSize
+              }
+            }
           : {}),
         ...(launchedVersion ? { version: launchedVersion } : {}),
         accountHome,

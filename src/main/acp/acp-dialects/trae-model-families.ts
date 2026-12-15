@@ -135,7 +135,7 @@ function collectFamilyVariants(
 ): { id: string; parsed: ParsedTraeModelId }[] {
   return rawModels.flatMap((model) => {
     const parsed = parseTraeCompositeModelId(model.id)
-    return parsed.base === family ? [{ id: model.id, parsed }] : []
+    return parsed.base.toLowerCase() === family.toLowerCase() ? [{ id: model.id, parsed }] : []
   })
 }
 

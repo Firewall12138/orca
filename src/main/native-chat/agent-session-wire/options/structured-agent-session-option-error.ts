@@ -1,5 +1,10 @@
 import { AGENT_SESSION_FAILURE_COPY } from '../../../../shared/agent-session/failures/agent-session-failure-copy'
-import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  providerDiagnostic,
+  providerDiagnosticOf,
+  withProviderDiagnostic,
+  type SubmissionRejectionFact
+} from '../../../../shared/agent-session/failures/agent-session-failure'
 
 /** Option validation failed before the provider session was mutated. */
 export class AgentSessionOptionRejectedError extends Error {
@@ -11,6 +16,10 @@ export class AgentSessionOptionRejectedError extends Error {
   ) {
     super(cause instanceof Error ? cause.message : String(cause), { cause })
     this.name = 'AgentSessionOptionRejectedError'
+    const detail = providerDiagnosticOf(cause) ?? providerDiagnostic(this.message, 'person')
+    if (detail) {
+      withProviderDiagnostic(this, detail)
+    }
   }
 }
 
