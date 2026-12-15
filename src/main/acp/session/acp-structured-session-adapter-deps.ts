@@ -33,6 +33,7 @@ export type AcpStructuredSessionAdapterDeps = {
   }) => Promise<AcpStructuredLaunch>
   /** The same launch for a read that starts no child (a conversation copy): the agent's env, unsealed. */
   readLaunch: (identity: AgentSessionJournalIdentity) => Promise<AcpStructuredLaunch>
+  prepareWorkspaceTrust?: (launch: AcpStructuredLaunch, assertCurrent: () => void) => Promise<void>
   /** Current host arguments before protocol-specific filtering; copies open through the CLI. */
   resolveLaunchArgs?: () => Promise<string[]> | string[]
   /** Protected by this host's instance lock. */

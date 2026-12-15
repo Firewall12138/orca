@@ -11,19 +11,27 @@ import { canonicalizeAgentTrustPath as canonicalize } from './agent-trust-path-c
 import { recordOrcaCreatedAntigravityTrust } from './antigravity-workspace-trust-ownership'
 import type { TuiAgentConfig } from '../../../shared/agent-launch/catalog/tui-agent-config-types'
 import { cursorWorkspaceSlug } from '../../../shared/agent-launch/cursor-workspace-slug'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 
 export type AgentTrustPreset = NonNullable<TuiAgentConfig['preflightTrust']>
 
 // Prewrite workspace trust so first-launch menus cannot consume a drafted URL as input.
 // Trust artifacts preserve the agent’s approval and sandbox policy.
 
-export function markCursorWorkspaceTrusted(workspacePath: string, home: string): void {
+export function markCursorWorkspaceTrusted(
+  workspacePath: string,
+  home: string,
+  env?: NodeJS.ProcessEnv
+): void {
   const absPath = canonicalize(workspacePath)
   const slug = cursorWorkspaceSlug(absPath)
   if (!slug) {
     return
   }
-  const trustDir = join(home, '.cursor', 'projects', slug)
+  // Cursor's projects live under CURSOR_DATA_DIR, independently of CURSOR_CONFIG_DIR.
+  const override = env ? readEnvironmentVariable(env, 'CURSOR_DATA_DIR') : undefined
+  const dataDirectory = override?.trim() ? resolve(absPath, override) : join(home, '.cursor')
+  const trustDir = join(dataDirectory, 'projects', slug)
   const trustFile = join(trustDir, '.workspace-trusted')
   if (existsSync(trustFile)) {
     return

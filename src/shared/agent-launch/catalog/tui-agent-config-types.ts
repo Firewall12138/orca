@@ -52,6 +52,7 @@ export type TuiAgentConfig = {
     | 'cursor'
     | 'copilot'
     | 'codex'
+    | 'trae'
     | 'antigravity'
     | 'qoder'
     | 'qoder-cn'

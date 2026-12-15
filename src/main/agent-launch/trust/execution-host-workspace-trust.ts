@@ -19,6 +19,7 @@ import {
   grantClaudeWorkspaceTrust
 } from '../../claude/configuration/claude-folder-trust-file'
 import { isTooBroadToPreTrust } from '../../../shared/agent-launch/permissions/workspace-pretrust-scope'
+import { markTraeWorkspaceTrusted } from '../../trae/trae-workspace-trust'
 
 /** Resolve trust on the agent’s execution host, including WSL guests and SSH relays. */
 export type WorkspaceTrustHost = {
@@ -50,6 +51,7 @@ export function launchedAgentHome(
 export const AGENT_TRUST_INHERITS_FROM_A_HOME: Record<AgentTrustPreset, boolean> = {
   claude: true,
   codex: false,
+  trae: false,
   cursor: false,
   copilot: true,
   qoder: true,
@@ -60,12 +62,13 @@ export const AGENT_TRUST_INHERITS_FROM_A_HOME: Record<AgentTrustPreset, boolean>
 }
 
 /** Exact-folder agents that load project config (Kimi: MCP servers) from a trusted home or root. */
-const AGENT_TRUST_UNSAFE_AT_A_HOME: ReadonlySet<AgentTrustPreset> = new Set(['kimi'])
+const AGENT_TRUST_UNSAFE_AT_A_HOME: ReadonlySet<AgentTrustPreset> = new Set(['kimi', 'trae'])
 
 /** Trust these agents’ starting folders; a workspace ancestor may not be a valid trust key. */
 export const AGENT_TRUST_KEYED_BY_START_FOLDER: Record<AgentTrustPreset, boolean> = {
   claude: false,
   codex: true,
+  trae: true,
   cursor: false,
   copilot: false,
   qoder: false,
@@ -112,8 +115,10 @@ async function writePreset(
     }
     case 'codex':
       return markCodexProjectTrusted(storedPath, host.codexConfigFiles())
+    case 'trae':
+      return markTraeWorkspaceTrusted(storedPath, host.agentEnv ?? {}, host.agentHome)
     case 'cursor':
-      return markCursorWorkspaceTrusted(storedPath, host.agentHome)
+      return markCursorWorkspaceTrusted(storedPath, host.agentHome, host.agentEnv)
     case 'copilot':
       return markCopilotFolderTrusted(storedPath, host.agentHome, host.agentEnv)
     case 'qoder-cn':

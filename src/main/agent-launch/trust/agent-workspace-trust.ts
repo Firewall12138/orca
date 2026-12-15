@@ -11,6 +11,7 @@ import { parseWslUncPath, toLinuxPath } from '../../../shared/file-access/wsl-pa
 import { applyWorkspaceTrustOnThisHost, launchedAgentHome } from './execution-host-workspace-trust'
 import { getLocalCodexTrustConfigFiles } from '../../codex/configuration/homes/codex-home-paths'
 import { getCachedWslHome } from '../../wsl/discovery/wsl-home-cache'
+import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 
 export type AgentTrustLaunchContext = {
   /** The final spawn env, before the host's own process env. */
@@ -101,10 +102,12 @@ export async function applyAgentWorkspaceTrust(
         }),
       codexConfigFiles: () => getLocalCodexTrustConfigFiles(agentHome, context.codexHome),
       kimiHome: context.env?.KIMI_CODE_HOME || process.env.KIMI_CODE_HOME,
-      agentEnv: { ...process.env, ...context.env },
-      // Codex shares its config lock queue with hook installs.
+      agentEnv: overlayEnvironmentVariables(process.env, context.env, process.platform),
+      // TOML trust writes share the config lock queue with hook installs.
       deadlineMs:
-        preset === 'codex' ? AGENT_TRUST_WRITE_DEADLINE_MS : SHORT_AGENT_TRUST_WRITE_DEADLINE_MS
+        preset === 'codex' || preset === 'trae'
+          ? AGENT_TRUST_WRITE_DEADLINE_MS
+          : SHORT_AGENT_TRUST_WRITE_DEADLINE_MS
     }
   })
   return {}

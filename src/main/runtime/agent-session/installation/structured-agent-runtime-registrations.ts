@@ -26,6 +26,7 @@ import type { SavedProviderTurnReads } from '../../../native-chat/agent-session-
 import { createAcpAgentConnection } from '../../../acp/process/acp-agent-connection'
 import { createOpenCodeAcpConnection } from '../../../opencode/acp/opencode-acp-connection'
 import { acpStructuredLaunchPart } from '../../../acp/launch/acp-structured-launch-resolution'
+import { prepareStructuredAcpWorkspaceTrust } from '../../../agent-launch/trust/structured-acp-workspace-trust'
 import { AcpStructuredSessionAdapter } from '../../../acp/session/acp-structured-session-adapter'
 import { PI_RPC_RUNTIME_REGISTRATION } from '../../../pi/rpc-runtime-registration'
 import {
@@ -194,6 +195,19 @@ function createAcpAdapter(
     })
     return new AcpStructuredSessionAdapter({
       spec,
+      ...(spec.agent === 'cursor' || spec.agent === 'trae'
+        ? {
+            prepareWorkspaceTrust: async (launch, assertCurrent) => {
+              if (!launch.sessionId || !deps.shouldPreTrustWorkspace) {
+                return
+              }
+              const record = context.store.requireWritableRecord(launch.sessionId)
+              if (deps.shouldPreTrustWorkspace(record.location)) {
+                await prepareStructuredAcpWorkspaceTrust(launch, assertCurrent)
+              }
+            }
+          }
+        : {}),
       textTaskLaunch: {
         resolveEnvironment: sources.resolveBaseEnvironment,
         resolveLaunchEnv: sources.resolveAgentLaunchEnv,

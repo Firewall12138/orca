@@ -75,6 +75,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   idleCompaction?: StructuredAgentSessionHostDeps['idleCompaction']
   /** What a chat saved before its agent had modes ran with; fills that chat's mode once. */
   resolveAgentFullAccess?: (agent: string) => boolean
+  shouldPreTrustWorkspace?: (location: AgentSessionRecord['location']) => boolean
   /** The user's per-agent environment overlay from settings, laid over every agent's base env. */
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
   /** Optional per-session env defaults (e.g. Project envVars & granted secrets for a Bot). */

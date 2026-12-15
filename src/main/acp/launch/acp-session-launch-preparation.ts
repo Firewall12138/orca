@@ -5,7 +5,10 @@ import { agentSessionProviderHandleKey } from '../../../shared/agent-session/lif
 import { prepareAcpLaunch, preparationFailureFor } from './acp-structured-launch-preparation'
 
 export async function prepareAcpStructuredLaunch(
-  deps: Pick<AcpStructuredSessionAdapterDeps, 'resolveLaunch' | 'dataDirectory'>,
+  deps: Pick<
+    AcpStructuredSessionAdapterDeps,
+    'resolveLaunch' | 'dataDirectory' | 'prepareWorkspaceTrust'
+  >,
   acquire: Pick<
     StructuredAgentSessionAcquireInput,
     'identity' | 'spawnToken' | 'permissionMode' | 'signal'
@@ -21,6 +24,10 @@ export async function prepareAcpStructuredLaunch(
     })
   let launch = await prepareAcpLaunch(resolveLaunch, closedBeforeSpawn)
   try {
+    if (launch.kept !== 'only' && deps.prepareWorkspaceTrust) {
+      await deps.prepareWorkspaceTrust(launch, closedBeforeSpawn)
+      closedBeforeSpawn()
+    }
     const preparation = await launch.spec.prepareLaunch?.({
       launch,
       dataDirectory: deps.dataDirectory,
