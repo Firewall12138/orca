@@ -1,9 +1,11 @@
 import { toast } from 'sonner'
 import { DEFAULT_ENGINE } from '../../../../shared/orchestration-board/orchestration-board-defaults'
+import { queueInstructionAction } from './orchestration-instruction-actions'
+export { triggerUrgentAction } from './orchestration-instruction-actions'
+import { releaseSlotForAttention } from '../../../../shared/orchestration-board/orchestration-turn-outcome'
 import {
   completeSubtaskAndPromoteNext,
-  enqueueSubtaskInBigTask,
-  triggerUrgentParallelSlot
+  enqueueSubtaskInBigTask
 } from '../../../../shared/orchestration-board/orchestration-slot-scheduler'
 import type {
   BigTaskItem,
@@ -11,12 +13,19 @@ import type {
   OrchestrationBoardState,
   RequirementItem,
   RichAttachment,
+  StagingCard,
   SubtaskItem
 } from '../../../../shared/orchestration-board/orchestration-board-types'
+import {
+  bindLaunchedSession,
+  dispatchPromptForRunningSubtask
+} from './orchestration-board-dispatch-actions'
+import { scheduleSubtaskTetoDistill } from './orchestration-board-bigtask-actions'
 import { launchNativeSubtaskSession } from './orchestration-board-launcher'
 
 export type BoardActionContext = {
   getState: () => OrchestrationBoardState
+  applyLocalState: (next: OrchestrationBoardState) => void
   commit: (next: OrchestrationBoardState) => Promise<OrchestrationBoardState>
   mutate: (
     updater: (prev: OrchestrationBoardState) => OrchestrationBoardState
@@ -25,7 +34,7 @@ export type BoardActionContext = {
 
 export async function createRequirementAction(
   ctx: BoardActionContext,
-  input: { name?: string; rawContext?: string }
+  input: { name?: string; rawContext?: string; stagingCard?: StagingCard }
 ): Promise<void> {
   const now = Date.now()
   const seeded = input.rawContext?.trim()
@@ -71,6 +80,9 @@ export async function createRequirementAction(
     updatedAt: now
   }
   await ctx.mutate((prev) => {
+    if (input.stagingCard && !prev.stagingCards.some((card) => card.id === input.stagingCard?.id)) {
+      return prev
+    }
     let next: OrchestrationBoardState = {
       ...prev,
       activeRequirementId: reqId,
@@ -78,53 +90,39 @@ export async function createRequirementAction(
       bigTasks: [...prev.bigTasks, newBt]
     }
     if (seeded?.subtaskTitle) {
-      next = enqueueSubtaskInBigTask(next, {
+      const seed = enqueueSubtaskInBigTask(next, {
         bigTaskId: btId,
         title: seeded.subtaskTitle,
-        notes: input.rawContext?.trim() ?? '',
+        attachments: input.stagingCard?.attachments,
+        feishuOrigin: input.stagingCard?.feishuOrigin,
+        notes: seeded.summary
+          ? `[GUMI 装配摘要] ${seeded.summary}\n\n${input.rawContext?.trim() ?? ''}`.trim()
+          : (input.rawContext?.trim() ?? ''),
         now
-      }).state
+      })
+      next = releaseSlotForAttention(
+        seed.state,
+        seed.subtask,
+        seed.reusedSlot,
+        null,
+        'blocked',
+        '新需求尚未绑定工作区，请先关联工作区再启动。',
+        now
+      )
+      if (input.stagingCard) {
+        next = {
+          ...next,
+          stagingCards: next.stagingCards.filter((card) => card.id !== input.stagingCard?.id)
+        }
+      }
     }
     return next
   })
-  toast.success(`已创建需求「${newReq.name}」`)
-}
-
-async function bindLaunchedSession(
-  ctx: BoardActionContext,
-  bigTaskId: string,
-  slotId: string,
-  subtaskId: string,
-  launched: { tabId: string | null; sessionId: string | null }
-): Promise<void> {
-  if (!launched.tabId && !launched.sessionId) {
-    return
-  }
-  await ctx.mutate((prev) => ({
-    ...prev,
-    bigTasks: prev.bigTasks.map((bt) =>
-      bt.id !== bigTaskId
-        ? bt
-        : {
-            ...bt,
-            slots: bt.slots.map((s) =>
-              s.id === slotId ? { ...s, tabId: launched.tabId, sessionId: launched.sessionId } : s
-            )
-          }
-    ),
-    subtasks: prev.subtasks.map((sub) =>
-      sub.id !== subtaskId
-        ? sub
-        : {
-            ...sub,
-            runs: sub.runs.map((run) =>
-              run.id === sub.activeRunId
-                ? { ...run, tabId: launched.tabId, sessionId: launched.sessionId }
-                : run
-            )
-          }
-    )
-  }))
+  toast.success(
+    seeded?.assembledBy === 'gumi'
+      ? `GUMI 已装配并创建需求「${newReq.name}」`
+      : `已创建需求「${newReq.name}」`
+  )
 }
 
 export async function intakeIntoBigTaskAction(
@@ -137,72 +135,80 @@ export async function intakeIntoBigTaskAction(
     attachments?: RichAttachment[]
     feishuOrigin?: SubtaskItem['feishuOrigin']
     stagingCardId?: string
-  }
+    blockedBySubtaskId?: string | null
+  },
+  dispatchedRunIds?: Set<string>
 ): Promise<void> {
-  const { state: next, subtask, reusedSlot } = enqueueSubtaskInBigTask(ctx.getState(), input)
+  if (input.blockedBySubtaskId) {
+    return queueInstructionAction(ctx, input.blockedBySubtaskId, input, dispatchedRunIds)
+  }
+  const assembled = await window.api.orchestrationBoard
+    .assembleSubtask({
+      bigTaskId: input.bigTaskId,
+      rawTitle: input.title,
+      rawNotes: input.notes ?? ''
+    })
+    .catch(() => null)
+  const effectiveInput =
+    assembled && assembled.assembledBy === 'gumi'
+      ? { ...input, title: assembled.title, notes: assembled.notes }
+      : input
+  const current = ctx.getState()
+  if (
+    input.stagingCardId &&
+    !current.stagingCards.some((card) => card.id === input.stagingCardId)
+  ) {
+    toast.info('待办已被处理')
+    return
+  }
+  const { state: next, subtask } = enqueueSubtaskInBigTask(current, effectiveInput)
   const cleaned = input.stagingCardId
     ? { ...next, stagingCards: next.stagingCards.filter((c) => c.id !== input.stagingCardId) }
     : next
-  const saved = await ctx.commit(cleaned)
-  if (reusedSlot) {
-    const bt = saved.bigTasks.find((b) => b.id === input.bigTaskId)
-    const req = saved.requirements.find((r) => r.id === subtask.requirementId) ?? null
-    if (bt && !reusedSlot.sessionId && req?.worktreeId) {
-      const launched = await launchNativeSubtaskSession({
-        state: saved,
-        requirement: req,
-        bigTask: bt,
-        subtask,
-        engine: subtask.engine
-      })
-      await bindLaunchedSession(ctx, bt.id, reusedSlot.id, subtask.id, launched)
-    }
-    toast.success(`#${subtask.seq} 已自动复用 ${reusedSlot.label} 执行`)
-  } else {
-    toast.info(`#${subtask.seq} 已进入等待队列（排队 #${subtask.queueOrder}）`)
+  await ctx.commit(cleaned)
+  const gumiTag = assembled?.assembledBy === 'gumi' ? '（GUMI 已装配）' : ''
+  const mode = await dispatchPromptForRunningSubtask(ctx, subtask.id, { dispatchedRunIds })
+  if (mode !== 'failed' && mode !== 'skipped') {
+    toast.success(`#${subtask.seq} 已投递至原生会话${gumiTag}`)
   }
-}
-
-export async function triggerUrgentAction(
-  ctx: BoardActionContext,
-  input: {
-    subtaskId: string
-    engine: EngineSelection
-    note?: string
-    attachments?: RichAttachment[]
-  }
-): Promise<void> {
-  const { state: next, tempSlot } = triggerUrgentParallelSlot(ctx.getState(), input)
-  const saved = await ctx.commit(next)
-  const sub = saved.subtasks.find((s) => s.id === input.subtaskId)
-  const bt = sub ? saved.bigTasks.find((b) => b.id === sub.bigTaskId) : undefined
-  const req = sub ? (saved.requirements.find((r) => r.id === sub.requirementId) ?? null) : null
-  if (sub && bt && req?.worktreeId) {
-    const launched = await launchNativeSubtaskSession({
-      state: saved,
-      requirement: req,
-      bigTask: bt,
-      subtask: sub,
-      engine: input.engine,
-      extraNote: input.note
-    })
-    await bindLaunchedSession(ctx, bt.id, tempSlot.id, sub.id, launched)
-  }
-  toast.success(`已为任务开启 ${tempSlot.label} 并行执行`)
 }
 
 export async function completeSubtaskAction(
   ctx: BoardActionContext,
   subtaskId: string,
-  summary?: string
+  summary?: string,
+  dispatchedRunIds?: Set<string>
 ): Promise<void> {
-  const result = completeSubtaskAndPromoteNext(ctx.getState(), subtaskId, summary)
+  const before = ctx.getState()
+  const completedSubtask = before.subtasks.find((s) => s.id === subtaskId)
+  const result = completeSubtaskAndPromoteNext(before, subtaskId, summary)
+  if (result.state === before) {
+    toast.info('仍有接力指令，请先处理当前回合或外部等待')
+    return
+  }
   await ctx.commit(result.state)
+  if (result.promotedSubtaskId === subtaskId) {
+    await dispatchPromptForRunningSubtask(ctx, subtaskId, { dispatchedRunIds })
+    return
+  }
+  if (completedSubtask) {
+    scheduleSubtaskTetoDistill({
+      kind: 'complete_subtask',
+      stateBefore: before,
+      subtask: completedSubtask,
+      userNote: summary
+    })
+  }
   if (result.promotedSubtaskId) {
     const nextTask = result.state.subtasks.find((s) => s.id === result.promotedSubtaskId)
-    toast.success(`已完成并自动拉起下一任务 #${nextTask?.seq ?? ''}`)
+    const mode = await dispatchPromptForRunningSubtask(ctx, result.promotedSubtaskId, {
+      dispatchedRunIds
+    })
+    if (mode !== 'failed' && mode !== 'skipped') {
+      toast.success(`已完成，下一任务 #${nextTask?.seq ?? ''} 已投递`)
+    }
   } else {
-    toast.success('任务已完成，热槽位已释放')
+    toast.success('任务已完成，已请求 Teto 整理记录')
   }
 }
 
@@ -235,7 +241,7 @@ export async function updateSubtaskDetailsAction(
     }
   }
   const now = Date.now()
-  await ctx.mutate((prev) => ({
+  const updated = await ctx.mutate((prev) => ({
     ...prev,
     subtasks: prev.subtasks.map((item) => {
       if (item.id !== subtaskId) {
@@ -272,4 +278,23 @@ export async function updateSubtaskDetailsAction(
       }
     })
   }))
+  if (agentChanged && patch.engine && existing.status === 'running') {
+    const sub = updated.subtasks.find((s) => s.id === subtaskId)
+    const bt = sub ? updated.bigTasks.find((b) => b.id === sub.bigTaskId) : undefined
+    const req = sub ? (updated.requirements.find((r) => r.id === sub.requirementId) ?? null) : null
+    if (sub && bt && req?.worktreeId) {
+      const launched = await launchNativeSubtaskSession({
+        state: updated,
+        requirement: req,
+        bigTask: bt,
+        subtask: sub,
+        engine: patch.engine,
+        handoffAnchor,
+        extraNote: patch.handoffNote
+      })
+      if (sub.slotId) {
+        await bindLaunchedSession(ctx, bt.id, sub.slotId, sub.id, sub.activeRunId, launched)
+      }
+    }
+  }
 }

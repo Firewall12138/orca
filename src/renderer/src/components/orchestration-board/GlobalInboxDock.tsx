@@ -1,10 +1,11 @@
-import { ExternalLink, Inbox, LayoutGrid, Send, Sparkles, X } from 'lucide-react'
+import { ExternalLink, Inbox, LayoutGrid, Play, Send, Sparkles, X } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { cn } from '@/lib/class-names'
+import { resolveDirectDispatchButtonPresentation } from '../../../../shared/orchestration-board/orchestration-bot-config'
 import type {
   OrchestrationBoardState,
   RichAttachment,
@@ -35,6 +36,8 @@ type GlobalInboxDockProps = {
   onDropCardOnCard: (sourceCardId: string, targetCard: StagingCard) => void
   onCreateReqFromCard: (card: StagingCard) => Promise<void>
   onDeleteCard: (cardId: string) => Promise<void>
+  onReclassifyCard?: (cardId: string) => Promise<void>
+  onDispatchCard?: (card: StagingCard, requirementId?: string | null) => Promise<void>
   onToggleOutsideCapture: (enabled: boolean) => Promise<void>
 }
 
@@ -54,12 +57,16 @@ export function GlobalInboxDock({
   onDropCardOnCard,
   onCreateReqFromCard,
   onDeleteCard,
+  onReclassifyCard,
+  onDispatchCard,
   onToggleOutsideCapture
-}: GlobalInboxDockProps): React.JSX.Element {
+}: GlobalInboxDockProps): React.JSX.Element | null {
   const [activeTab, setActiveTab] = useState<'unsorted' | string>('unsorted')
   const [edgeDragOver, setEdgeDragOver] = useState(false)
   const [hoveredTab, setHoveredTab] = useState<string | null>(null)
+  const [batchDispatching, setBatchDispatching] = useState(false)
   const inboxShortcut = useOptionalShortcutLabel('orchestrationInbox.toggle')
+  const directPresentation = resolveDirectDispatchButtonPresentation(state.botConfig)
 
   const unsortedCount = state.stagingCards.filter((card) => card.requirementId === null).length
   const recognizedCount = state.stagingCards.filter(
@@ -72,6 +79,22 @@ export function GlobalInboxDock({
   const visibleCards = state.stagingCards.filter((card) =>
     activeTab === 'unsorted' ? card.requirementId === null : card.requirementId === activeTab
   )
+  const startableVisibleCards =
+    activeTab !== 'unsorted' ? visibleCards.filter((card) => !card.pendingMiku) : []
+
+  const handleStartAllInTab = async () => {
+    if (!onDispatchCard || batchDispatching || startableVisibleCards.length === 0) {
+      return
+    }
+    setBatchDispatching(true)
+    try {
+      for (const card of startableVisibleCards) {
+        await onDispatchCard(card, card.requirementId)
+      }
+    } finally {
+      setBatchDispatching(false)
+    }
+  }
 
   const handleExternalDrop = async (event: React.DragEvent) => {
     event.preventDefault()
@@ -92,6 +115,9 @@ export function GlobalInboxDock({
   }
 
   if (!open) {
+    if (state.floatingTriggersEnabled === false) {
+      return null
+    }
     return (
       <div
         data-orchestration-inbox-edge
@@ -142,6 +168,7 @@ export function GlobalInboxDock({
     <aside
       data-orchestration-inbox-dock
       onPointerDownCapture={() => onFocusSurface?.()}
+      style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       className={cn(
         'fixed top-14 right-0 flex h-[min(78vh,700px)] w-[min(476px,calc(100vw-24px))] flex-col overflow-hidden rounded-l-xl border border-r-0 border-floating-border bg-card text-card-foreground shadow-floating',
         elevated ? 'z-[48]' : 'z-[46]'
@@ -158,17 +185,31 @@ export function GlobalInboxDock({
           <LayoutGrid className="size-3" />
           看板
         </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          size="xs"
-          disabled={recognizedCount === 0}
-          className="ml-auto"
-          onClick={() => void onAcceptAllRecognized()}
-        >
-          <Sparkles className="size-3" />
-          一键分配已识别 ({recognizedCount})
-        </Button>
+        {activeTab !== 'unsorted' && startableVisibleCards.length > 0 && onDispatchCard ? (
+          <Button
+            type="button"
+            variant="default"
+            size="xs"
+            disabled={batchDispatching}
+            className="ml-auto"
+            onClick={() => void handleStartAllInTab()}
+          >
+            <Play className="size-3" />
+            {batchDispatching ? '派单中...' : `一键开工 (${startableVisibleCards.length})`}
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="secondary"
+            size="xs"
+            disabled={recognizedCount === 0}
+            className="ml-auto"
+            onClick={() => void onAcceptAllRecognized()}
+          >
+            <Sparkles className="size-3" />
+            一键分配已识别 ({recognizedCount})
+          </Button>
+        )}
         <Button
           type="button"
           variant="ghost-muted"
@@ -183,6 +224,8 @@ export function GlobalInboxDock({
       <div className="border-b border-border bg-muted/15 p-2.5">
         <InboxCaptureBox
           compact
+          directLabel={directPresentation.label}
+          directTooltip={directPresentation.tooltip}
           onSaveToStaging={async ({ text, attachments }) => {
             await onAddCard({
               text,
@@ -197,18 +240,20 @@ export function GlobalInboxDock({
         <div className="mt-2 flex items-center justify-between gap-2 text-3xs text-muted-foreground">
           <span className="truncate">macOS 全局桌面浮窗（切出 Orca 自动悬浮）</span>
           <div className="flex shrink-0 items-center gap-1.5">
-            <Button
-              type="button"
-              variant="ghost-muted"
-              size="xs"
-              onClick={() => {
-                void window.api.orchestrationBoard.revealOutsideCapture(false)
-                toast.info('已唤出桌面浮窗，切到其他应用时也会悬浮在右侧边缘')
-              }}
-            >
-              <ExternalLink className="size-3" />
-              唤出浮窗
-            </Button>
+            {state.outsideCaptureEnabled ? (
+              <Button
+                type="button"
+                variant="ghost-muted"
+                size="xs"
+                onClick={() => {
+                  void window.api.orchestrationBoard.revealOutsideCapture(false)
+                  toast.info('已唤出桌面浮窗，切到其他应用时也会悬浮在右侧边缘')
+                }}
+              >
+                <ExternalLink className="size-3" />
+                唤出浮窗
+              </Button>
+            ) : null}
             <Switch
               checked={state.outsideCaptureEnabled}
               onCheckedChange={(checked) => void onToggleOutsideCapture(checked)}
@@ -315,9 +360,10 @@ export function GlobalInboxDock({
                 'flex items-center justify-center gap-1.5 rounded-md border border-dashed border-border px-2 py-2 text-center text-2xs text-muted-foreground transition-colors',
                 hoveredTab === 'miku' && 'border-ring bg-accent text-foreground'
               )}
+              title={directPresentation.tooltip}
             >
               <Send className="size-3 shrink-0" />
-              <span>拖给 Miku</span>
+              <span>{directPresentation.dropLabel}</span>
             </div>
           </div>
         </div>
@@ -336,6 +382,8 @@ export function GlobalInboxDock({
                 onDropCardOnCard={onDropCardOnCard}
                 onCreateReqFromCard={onCreateReqFromCard}
                 onDeleteCard={onDeleteCard}
+                onReclassifyCard={onReclassifyCard}
+                onDispatchCard={onDispatchCard}
               />
             ))
           )}

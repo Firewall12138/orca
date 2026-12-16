@@ -130,6 +130,8 @@
   --color-agent-working: var(--agent-working);
   --color-agent-working-text: var(--agent-working-text);
   --color-agent-question-text: var(--agent-question-text);
+  --color-board-chain-running: var(--board-chain-running);
+  --color-board-chain-queued: var(--board-chain-queued);
   --color-question-card-border: var(--question-card-border);
   --color-question-option-border: var(--question-option-border);
   --color-chat-focus-ring: var(--chat-focus-ring);
@@ -396,6 +398,8 @@
   --agent-working-text: var(--color-amber-700);
   /* Legible weight for text/glyphs on a tinted --agent-question surface. */
   --agent-question-text: var(--color-orange-700);
+  --board-chain-running: #16a34a;
+  --board-chain-queued: #eab308;
   /* Answer card edge and the outline shared by its option tiles, badges, answer field and Skip. */
   --question-card-border-mix: 14%;
   --question-option-border-mix: 16%;
@@ -583,6 +587,8 @@
   --agent-question: var(--color-orange-500);
   --agent-working-text: var(--color-yellow-400);
   --agent-question-text: var(--color-orange-300);
+  --board-chain-running: #22c55e;
+  --board-chain-queued: #facc15;
   --question-card-border-mix: 16%;
   --question-option-border-mix: 12%;
   --unread: var(--color-blue-400);

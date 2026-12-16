@@ -3,14 +3,19 @@ import { FeishuSettingsDialog } from './FeishuSettingsDialog'
 import { GlobalInboxDock } from './GlobalInboxDock'
 import { OrchestrationBoardFloatingTrigger } from './OrchestrationBoardFloatingTrigger'
 import { buildOrchestrationFixtureState } from './orchestration-workbench-fixture-data'
+import { buildRelayQueueFixture } from './relay-queue-fixture-data'
 import { OrchestrationWorkbenchPanel } from './OrchestrationWorkbenchPanel'
 import { SubtaskInspectorDialog } from './SubtaskInspectorDialog'
 
 const noopAsync = async () => undefined
 const noop = () => undefined
 
-function renderBoardShell(inboxOpen: boolean, maximized = false): React.JSX.Element {
-  const state = buildOrchestrationFixtureState()
+function renderBoardShell(
+  inboxOpen: boolean,
+  maximized = false,
+  selectedBigTaskId: string | null = null,
+  state = buildOrchestrationFixtureState()
+): React.JSX.Element {
   return (
     <div className="relative h-[820px] w-full bg-shell-frame">
       <OrchestrationBoardFloatingTrigger open attentionCount={2} onToggle={noop} />
@@ -18,6 +23,7 @@ function renderBoardShell(inboxOpen: boolean, maximized = false): React.JSX.Elem
         open
         state={state}
         activeRequirement={state.requirements[0]}
+        selectedBigTaskId={selectedBigTaskId}
         unlinkedCards={[]}
         maximized={maximized}
         onToggleMaximized={noop}
@@ -27,11 +33,15 @@ function renderBoardShell(inboxOpen: boolean, maximized = false): React.JSX.Elem
         onCreateRequirement={noopAsync}
         onRenameRequirement={noopAsync}
         onCreateBigTask={noopAsync}
-        onRenameBigTask={noop}
+        onSelectBigTask={noop}
+        onUpdateBigTaskDetails={noopAsync}
         onQuickAddSubtask={noop}
         onSelectSubtask={noop}
         onOpenSession={noop}
+        activities={new Map([['st-2', '正在核对召回过滤条件与测试结果']])}
+        onQueueAfterSubtask={noop}
         onCompleteSubtask={noopAsync}
+        onStartSubtask={noop}
         onTriggerUrgent={noop}
         onMoveSubtaskToColumn={noop}
         onDropBigTask={noop}
@@ -69,6 +79,21 @@ export const workbenchBoard = defineFixture({
   render: () => renderBoardShell(false)
 })
 
+export const relayQueue = defineFixture({
+  width: 1400,
+  render: () => renderBoardShell(false, false, null, buildRelayQueueFixture()),
+  interact: (frame) => {
+    frame
+      .querySelector<HTMLButtonElement>('[data-subtask-id="st-2"] button[aria-label^="展开"]')
+      ?.click()
+  }
+})
+
+export const bigTaskDetail = defineFixture({
+  width: 1400,
+  render: () => renderBoardShell(false, false, 'bt-erd')
+})
+
 export const inboxDockOpen = defineFixture({
   width: 1400,
   render: () => renderBoardShell(true)
@@ -82,7 +107,7 @@ export const inspectorDialog = defineFixture({
       <div className="h-[680px] w-full bg-shell-frame">
         <SubtaskInspectorDialog
           subtask={state.subtasks[1]}
-          bigTaskTitle="方案与 IDL 演进"
+          bigTaskTitle={state.bigTasks[0].title}
           catalog={state.agentCatalog}
           onClose={noop}
           onSave={noopAsync}

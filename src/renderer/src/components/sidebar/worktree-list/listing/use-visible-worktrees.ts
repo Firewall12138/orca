@@ -32,6 +32,11 @@ import {
   readHiddenVmCheckouts,
   subscribeHiddenVmCheckouts
 } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
+import {
+  readBoardHiddenWorktreeIds,
+  subscribeBoardHiddenWorktreeIds,
+  withoutBoardHiddenWorktrees
+} from '@/components/orchestration-board/board-hidden-worktrees'
 
 const EMPTY_WORKTREE_ID_SET: ReadonlySet<string> = new Set()
 const EMPTY_WORKTREE_IDS: readonly string[] = []
@@ -139,6 +144,10 @@ export function useVisibleSidebarWorktrees(args: {
   )
   const preserveLineageParentOrder = sortBy === 'manual'
   const hiddenVmCheckouts = useSyncExternalStore(subscribeHiddenVmCheckouts, readHiddenVmCheckouts)
+  const boardHiddenWorktreeIds = useSyncExternalStore(
+    subscribeBoardHiddenWorktreeIds,
+    readBoardHiddenWorktreeIds
+  )
   const [visibleTracker] = useState(createIncrementalVisibleWorktreesTracker)
   const visibleState = useMemo(
     () =>
@@ -215,7 +224,11 @@ export function useVisibleSidebarWorktrees(args: {
     visibleTracker.commit(visibleState)
   }, [visibleTracker, visibleState])
   // Reuse equal visibility results across epochs to avoid churning the entire row-model chain.
-  const visibleWorktrees = useReusedArrayIdentity(visibleState.visibleWorktrees)
+  const filteredVisibleWorktrees = useMemo(
+    () => withoutBoardHiddenWorktrees(visibleState.visibleWorktrees, boardHiddenWorktreeIds),
+    [boardHiddenWorktreeIds, visibleState.visibleWorktrees]
+  )
+  const visibleWorktrees = useReusedArrayIdentity(filteredVisibleWorktrees)
 
   return { visibleWorktrees, pairedDeviceIdsByEnvironment, botListedWorktreeIdentities }
 }

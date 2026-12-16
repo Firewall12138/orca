@@ -9,6 +9,7 @@ import { closeTerminalTab } from '../../../../components/terminal/tab-lifecycle/
 import { closeWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-close'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { admitStructuredAgentSession } from '@/lib/agent-session/structured-agent-session-busy'
+import { clearHiddenChatTabView, hideChatTabView } from '@/lib/agent-session/hidden-chat-tab-views'
 import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
 import { isBotChatTab } from '@/components/bots/bot-workspace'
 
@@ -43,7 +44,11 @@ export function createWorkspaceTabCloseCommands({
   /** `whenEmptied` is captured by the caller when the close is requested, before any prompt. */
   const closeItem = (
     itemId: string,
-    opts?: { whenEmptied?: () => void; skipRunningProcessConfirm?: boolean }
+    opts?: {
+      whenEmptied?: () => void
+      skipRunningProcessConfirm?: boolean
+      retireSession?: boolean
+    }
   ) => {
     const item = groupTabs.find((candidate) => candidate.id === itemId)
     if (!item) {
@@ -51,6 +56,15 @@ export function createWorkspaceTabCloseCommands({
     }
     const whenEmptied = opts?.whenEmptied ?? null
     if (item.contentType === 'agent-session') {
+      if (!opts?.retireSession) {
+        const state = useAppStore.getState()
+        const live = state.unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.id === item.id)
+        if (isBotChatTab(live ?? item, state)) {
+          return
+        }
+        hideChatTabView(worktreeId, item.id)
+        return
+      }
       const close = () => {
         const state = useAppStore.getState()
         // Checked when the close runs, not only when it was asked for: a hostless Home locks once this
@@ -60,6 +74,7 @@ export function createWorkspaceTabCloseCommands({
           return
         }
         if (state.closeUnifiedTab(item.id)) {
+          clearHiddenChatTabView(item.id)
           whenEmptied?.()
         }
       }

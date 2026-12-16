@@ -1,9 +1,18 @@
-import { app, BrowserWindow, type WebContents } from 'electron'
+import { screen, type BrowserWindow, type WebContents } from 'electron'
 import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
-import { createCaptureBrowserWindow, presentCaptureOverlay } from './capture-window-factory'
 import {
+  createCaptureBrowserWindow,
+  focusMainWindowAndOpenBoard,
+  hasVisibleNonCaptureWindow,
+  installCaptureWindowEnvironmentWatchers,
+  isOrcaActivelyInForeground as checkOrcaActivelyInForeground,
+  presentCaptureOverlay,
+  sendCaptureExpandedState
+} from './capture-window-factory'
+import {
+  computeCustomYRatioForWorkArea,
   computeOutsideCaptureBounds,
-  isMacOrcaAppFrontmost,
+  isCaptureOnDifferentDisplayThanCursor,
   startMacWorkspaceMonitor
 } from './macos-floating-panel'
 import { orchestrationBoardStore } from './orchestration-board-store'
@@ -14,18 +23,15 @@ const CAPTURE_EXPANDED_CHANNEL = 'orchestrationBoard:captureExpandedChanged'
 let captureWindow: BrowserWindow | null = null
 let watchersInstalled = false
 let captureExpanded = false
-let customCaptureY: number | null = null
+let customCaptureYRatio: number | null = null
 let manualRevealPinned = false
 let captureReady = false
 let appQuitting = false
 let captureModalDepth = 0
 let modalDismissGraceUntil = 0
-const watchedWindows = new WeakSet<BrowserWindow>()
 let reconcileTimer: ReturnType<typeof setInterval> | null = null
 
-function isCaptureModalProtected(): boolean {
-  return captureModalDepth > 0 || Date.now() < modalDismissGraceUntil
-}
+const isCaptureModalProtected = () => captureModalDepth > 0 || Date.now() < modalDismissGraceUntil
 
 export function isOutsideCaptureRenderer(sender: WebContents): boolean {
   return Boolean(
@@ -49,7 +55,7 @@ export async function withOutsideCaptureModalGuard<T>(
     captureModalDepth = Math.max(0, captureModalDepth - 1)
     modalDismissGraceUntil = Date.now() + 900
     if (captureWindow && !captureWindow.isDestroyed() && captureExpanded) {
-      notifyCaptureExpanded(captureWindow, true)
+      sendCaptureExpandedState(captureWindow, CAPTURE_EXPANDED_CHANNEL, true)
       showCaptureOverlay(captureWindow, true, false)
       setTimeout(() => {
         if (captureWindow && !captureWindow.isDestroyed() && captureExpanded) {
@@ -60,41 +66,26 @@ export async function withOutsideCaptureModalGuard<T>(
   }
 }
 
-function notifyCaptureExpanded(win: BrowserWindow | null, expanded: boolean): void {
-  if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) {
-    win.webContents.send(CAPTURE_EXPANDED_CHANNEL, expanded)
-  }
-}
-
-function computeCaptureBounds(expanded: boolean, followCursor = false): Electron.Rectangle {
-  return computeOutsideCaptureBounds({
+const computeCaptureBounds = (expanded: boolean, followCursor = false): Electron.Rectangle =>
+  computeOutsideCaptureBounds({
     expanded,
     followCursor,
-    customY: customCaptureY,
+    customYRatio: customCaptureYRatio,
     currentWindow: captureWindow
   })
-}
 
-function hasVisibleNonCaptureWindow(): boolean {
-  return BrowserWindow.getAllWindows().some(
-    (win) => win !== captureWindow && !win.isDestroyed() && win.isVisible() && !win.isMinimized()
+function showCaptureOverlay(
+  win: BrowserWindow,
+  makeKey: boolean,
+  followCursor: boolean,
+  reapplyPolicy = false
+): void {
+  presentCaptureOverlay(
+    win,
+    computeCaptureBounds(captureExpanded, followCursor),
+    makeKey,
+    reapplyPolicy
   )
-}
-
-function isOrcaActivelyInForeground(): boolean {
-  if (!hasVisibleNonCaptureWindow()) {
-    return false
-  }
-  const nativeFront = isMacOrcaAppFrontmost()
-  if (nativeFront !== null) {
-    return nativeFront
-  }
-  const focused = BrowserWindow.getFocusedWindow()
-  return Boolean(focused && focused !== captureWindow)
-}
-
-function showCaptureOverlay(win: BrowserWindow, makeKey: boolean, followCursor: boolean): void {
-  presentCaptureOverlay(win, computeCaptureBounds(captureExpanded, followCursor), makeKey)
 }
 
 function createCaptureWindow(): BrowserWindow {
@@ -106,10 +97,30 @@ function createCaptureWindow(): BrowserWindow {
     onHide: () => hideOutsideCaptureWindow(),
     onReady: (win) => {
       captureReady = true
-      notifyCaptureExpanded(win, captureExpanded)
-      if (!win.isDestroyed() && (!isOrcaActivelyInForeground() || manualRevealPinned)) {
+      sendCaptureExpandedState(win, CAPTURE_EXPANDED_CHANNEL, captureExpanded)
+      if (
+        !win.isDestroyed() &&
+        (!checkOrcaActivelyInForeground(captureWindow) || manualRevealPinned)
+      ) {
         void syncOutsideCaptureWindowVisibility(false)
       }
+    },
+    onRenderProcessGone: (win) => {
+      if (appQuitting) {
+        return
+      }
+      if (captureWindow === win) {
+        captureWindow = null
+        captureReady = false
+      }
+      if (!win.isDestroyed()) {
+        win.destroy()
+      }
+      setTimeout(() => {
+        if (!appQuitting && !checkOrcaActivelyInForeground(captureWindow)) {
+          void syncOutsideCaptureWindowVisibility(false)
+        }
+      }, 400)
     },
     onClosed: (win) => {
       if (captureWindow === win) {
@@ -125,12 +136,22 @@ export function moveOutsideCaptureY(deltaY: number): void {
     return
   }
   const current = captureWindow.getBounds()
-  customCaptureY = current.y + Math.round(deltaY)
+  const area = screen.getDisplayMatching(current).workArea
+  customCaptureYRatio = computeCustomYRatioForWorkArea(
+    area,
+    captureExpanded,
+    current.y + Math.round(deltaY)
+  )
   captureWindow.setBounds(computeCaptureBounds(captureExpanded), false)
 }
 
 export async function revealOutsideCaptureNow(expanded = false): Promise<void> {
   if (isBackgroundLaunch()) {
+    return
+  }
+  const state = await orchestrationBoardStore.getState()
+  if (!state.outsideCaptureEnabled) {
+    hideOutsideCaptureWindow()
     return
   }
   manualRevealPinned = true
@@ -142,8 +163,8 @@ export async function revealOutsideCaptureNow(expanded = false): Promise<void> {
       setTimeout(resolve, 1200)
     })
   }
-  notifyCaptureExpanded(captureWindow, captureExpanded)
-  showCaptureOverlay(captureWindow, expanded, true)
+  sendCaptureExpandedState(captureWindow, CAPTURE_EXPANDED_CHANNEL, captureExpanded)
+  showCaptureOverlay(captureWindow, expanded, true, true)
 }
 
 export function setOutsideCaptureExpanded(expanded: boolean): void {
@@ -151,40 +172,29 @@ export function setOutsideCaptureExpanded(expanded: boolean): void {
   if (!captureWindow || captureWindow.isDestroyed()) {
     return
   }
-  notifyCaptureExpanded(captureWindow, expanded)
+  sendCaptureExpandedState(captureWindow, CAPTURE_EXPANDED_CHANNEL, expanded)
   showCaptureOverlay(captureWindow, expanded, false)
 }
 
 export function focusMainOrcaAndOpenBoard(): void {
   hideOutsideCaptureWindow()
-  const mainWin = BrowserWindow.getAllWindows().find(
-    (win) => win !== captureWindow && !win.isDestroyed() && !win.webContents.isDestroyed()
-  )
-  if (!mainWin) {
-    return
-  }
-  if (mainWin.isMinimized()) {
-    mainWin.restore()
-  }
-  mainWin.show()
-  mainWin.focus()
-  if (process.platform === 'darwin') {
-    app.focus({ steal: true })
-  }
-  mainWin.webContents.send(OPEN_BOARD_CHANNEL)
+  focusMainWindowAndOpenBoard(captureWindow, OPEN_BOARD_CHANNEL)
 }
 
 export function hideOutsideCaptureWindow(): void {
   captureExpanded = false
   manualRevealPinned = false
   if (captureWindow && !captureWindow.isDestroyed()) {
-    notifyCaptureExpanded(captureWindow, false)
+    sendCaptureExpandedState(captureWindow, CAPTURE_EXPANDED_CHANNEL, false)
     captureWindow.setBounds(computeCaptureBounds(false), false)
     captureWindow.hide()
   }
 }
 
-export async function syncOutsideCaptureWindowVisibility(orcaHasFocus: boolean): Promise<void> {
+export async function syncOutsideCaptureWindowVisibility(
+  orcaHasFocus: boolean,
+  options?: { followCursor?: boolean; reapplyPolicy?: boolean }
+): Promise<void> {
   if (isBackgroundLaunch()) {
     hideOutsideCaptureWindow()
     return
@@ -208,7 +218,10 @@ export async function syncOutsideCaptureWindowVisibility(orcaHasFocus: boolean):
   if (!captureReady) {
     return
   }
-  showCaptureOverlay(captureWindow, false, !captureWindow.isVisible())
+  // Collapsed pill follows the cursor's active monitor; expanded composer stays anchored while typing.
+  const shouldFollowCursor =
+    options?.followCursor ?? (!captureWindow.isVisible() || !captureExpanded)
+  showCaptureOverlay(captureWindow, false, shouldFollowCursor, options?.reapplyPolicy ?? false)
 }
 
 export function installOutsideCaptureFocusWatchers(): void {
@@ -218,26 +231,19 @@ export function installOutsideCaptureFocusWatchers(): void {
   watchersInstalled = true
   const scheduleBlurCheck = () => {
     setTimeout(() => {
-      if (isCaptureModalProtected()) {
-        return
-      }
-      if (!isOrcaActivelyInForeground()) {
+      if (!isCaptureModalProtected() && !checkOrcaActivelyInForeground(captureWindow)) {
         manualRevealPinned = false
         void syncOutsideCaptureWindowVisibility(false)
       }
     }, 100)
   }
-  const attachWindowWatchers = (win: BrowserWindow) => {
-    if (win === captureWindow || watchedWindows.has(win)) {
-      return
+  const reapplyBackgroundOverlay = () => {
+    if (!checkOrcaActivelyInForeground(captureWindow)) {
+      void syncOutsideCaptureWindowVisibility(false, {
+        followCursor: !captureExpanded,
+        reapplyPolicy: true
+      })
     }
-    watchedWindows.add(win)
-    win.on('minimize', scheduleBlurCheck)
-    win.on('hide', scheduleBlurCheck)
-    win.on('closed', scheduleBlurCheck)
-  }
-  for (const existing of BrowserWindow.getAllWindows()) {
-    attachWindowWatchers(existing)
   }
   startMacWorkspaceMonitor((event) => {
     if (isCaptureModalProtected()) {
@@ -245,40 +251,38 @@ export function installOutsideCaptureFocusWatchers(): void {
     }
     if (event === 'other-active') {
       manualRevealPinned = false
-      void syncOutsideCaptureWindowVisibility(false)
+      void syncOutsideCaptureWindowVisibility(false, { followCursor: !captureExpanded })
     } else if (event === 'space-changed') {
-      if (!isOrcaActivelyInForeground()) {
-        void syncOutsideCaptureWindowVisibility(false)
-      }
+      reapplyBackgroundOverlay()
     } else if (event === 'orca-active') {
-      if (hasVisibleNonCaptureWindow()) {
+      const hasMain = hasVisibleNonCaptureWindow(captureWindow)
+      if (hasMain) {
         manualRevealPinned = false
-        void syncOutsideCaptureWindowVisibility(true)
-      } else {
-        void syncOutsideCaptureWindowVisibility(false)
       }
+      void syncOutsideCaptureWindowVisibility(hasMain)
     }
   })
-  app.on('browser-window-blur', scheduleBlurCheck)
-  app.on('browser-window-focus', (_event, win) => {
-    if (isCaptureModalProtected()) {
-      return
-    }
-    if (win !== captureWindow) {
+  installCaptureWindowEnvironmentWatchers({
+    getCaptureWindow: () => captureWindow,
+    onBlurOrHide: scheduleBlurCheck,
+    onNonCaptureFocus: () => {
+      if (isCaptureModalProtected()) {
+        return
+      }
       manualRevealPinned = false
       void syncOutsideCaptureWindowVisibility(true)
-    }
-  })
-  app.on('browser-window-created', (_event, win) => attachWindowWatchers(win))
-  app.on('before-quit', () => {
-    appQuitting = true
-    if (reconcileTimer) {
-      clearInterval(reconcileTimer)
-      reconcileTimer = null
-    }
-    if (captureWindow && !captureWindow.isDestroyed()) {
-      captureWindow.destroy()
-      captureWindow = null
+    },
+    onTopologyChanged: reapplyBackgroundOverlay,
+    onBeforeQuit: () => {
+      appQuitting = true
+      if (reconcileTimer) {
+        clearInterval(reconcileTimer)
+        reconcileTimer = null
+      }
+      if (captureWindow && !captureWindow.isDestroyed()) {
+        captureWindow.destroy()
+        captureWindow = null
+      }
     }
   })
   // Pre-warm the floating panel and periodically reconcile OS visibility across Space/App transitions.
@@ -290,14 +294,21 @@ export function installOutsideCaptureFocusWatchers(): void {
     })
   }, 1000)
   reconcileTimer = setInterval(() => {
-    if (!isOrcaActivelyInForeground() && (!captureWindow || !captureWindow.isVisible())) {
-      void syncOutsideCaptureWindowVisibility(false)
+    if (isCaptureModalProtected() || checkOrcaActivelyInForeground(captureWindow)) {
+      return
     }
-  }, 2500)
+    if (!captureWindow || captureWindow.isDestroyed() || !captureWindow.isVisible()) {
+      void syncOutsideCaptureWindowVisibility(false)
+      return
+    }
+    if (!captureExpanded && isCaptureOnDifferentDisplayThanCursor(captureWindow)) {
+      void syncOutsideCaptureWindowVisibility(false, { followCursor: true })
+    }
+  }, 750)
   orchestrationBoardStore.onChanged((next) => {
     if (!next.outsideCaptureEnabled) {
       hideOutsideCaptureWindow()
-    } else if (!isOrcaActivelyInForeground()) {
+    } else if (!checkOrcaActivelyInForeground(captureWindow)) {
       void syncOutsideCaptureWindowVisibility(false)
     }
   })

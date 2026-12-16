@@ -17,6 +17,7 @@ import { NativeChatComposerEditorOwner } from '../../composer/editor/native-chat
 import { NativeChatHostOutageOwner } from '../../host-access/native-chat-host-outage-owner'
 import { NativeChatPaneLifetime } from '../ownership/native-chat-pane-lifetime'
 import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
+import { useHiddenChatTabIds } from '@/lib/agent-session/hidden-chat-tab-views'
 import { NativeChatViewTabContext } from '../ownership/native-chat-view-memory'
 import {
   assignNativeChatSurfaceSlots,
@@ -374,23 +375,31 @@ export const NativeChatSurfaceHost = memo(function NativeChatSurfaceHost({
   isTerminalViewActive: boolean
 }): React.JSX.Element {
   const selectEntries = useMemo(() => createNativeChatSurfaceEntriesSelector(), [])
+  const hiddenChatTabIds = useHiddenChatTabIds()
   const shownEntries = useAppStore((state) =>
     selectEntries(state, activeWorktreeId, isTerminalViewActive)
+  )
+  const visibleEntries = useMemo(
+    () =>
+      hiddenChatTabIds.size === 0
+        ? shownEntries
+        : shownEntries.filter((entry) => !hiddenChatTabIds.has(entry.tab.id)),
+    [hiddenChatTabIds, shownEntries]
   )
 
   const [heldSlots, setHeldSlots] = useState<{
     entries: readonly ShownNativeChatSurfaceEntry[]
     slotState: NativeChatSurfaceSlotState
   }>(() => ({
-    entries: shownEntries,
-    slotState: assignNativeChatSurfaceSlots(EMPTY_NATIVE_CHAT_SURFACE_SLOT_STATE, shownEntries)
+    entries: visibleEntries,
+    slotState: assignNativeChatSurfaceSlots(EMPTY_NATIVE_CHAT_SURFACE_SLOT_STATE, visibleEntries)
   }))
   const unchanged =
-    heldSlots.entries === shownEntries || sameEntries(heldSlots.entries, shownEntries)
+    heldSlots.entries === visibleEntries || sameEntries(heldSlots.entries, visibleEntries)
   let slotState = heldSlots.slotState
   if (!unchanged) {
-    slotState = assignNativeChatSurfaceSlots(heldSlots.slotState, shownEntries)
-    setHeldSlots({ entries: shownEntries, slotState })
+    slotState = assignNativeChatSurfaceSlots(heldSlots.slotState, visibleEntries)
+    setHeldSlots({ entries: visibleEntries, slotState })
   }
 
   return (

@@ -3,6 +3,9 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { NativeChatStructuredPromptCard } from '../prompts/NativeChatStructuredPromptCard'
+import { publishBoardRelays } from '@/lib/agent-session/board-relay-bridge'
+import { buildRelayQueueFixture } from '../../orchestration-board/relay-queue-fixture-data'
+import { projectSessionRelays } from '../../../../../shared/orchestration-board/orchestration-relay-projection'
 import { workerDockFixturePane } from '../tools/tasks/dock/worker-dock-pane-fixture'
 import {
   FindBar,
@@ -21,6 +24,7 @@ import {
 // Dev-only: everything drawn around the message box, every neighbour on, in main's order.
 // Read composer/AGENTS.md before changing the composer or anything above or below it.
 type Scene = {
+  relay?: boolean
   /** The worker island's list open instead of its folded pill. */
   open?: boolean
   /** A question card stands in for the composer, as a chat's does. */
@@ -140,9 +144,22 @@ async function showJumpToLatest(frame: HTMLElement): Promise<void> {
 
 function scene(
   width: number,
-  { open = false, question = false, bare = false, usage, stopped = true, prompt, zh = false }: Scene
+  {
+    open = false,
+    question = false,
+    bare = false,
+    usage,
+    stopped = true,
+    prompt,
+    zh = false,
+    relay
+  }: Scene
 ) {
   return defineFixture({
+    setup: () =>
+      publishBoardRelays(
+        relay ? projectSessionRelays(buildRelayQueueFixture(question)) : new Map()
+      ),
     // Size the pane itself so ComponentFixtureFrame's outer padding does not steal from 320/390/720.
     render: () => (
       <div style={{ width }}>
@@ -159,7 +176,8 @@ function scene(
                 {
                   goal: bare ? undefined : goal,
                   find: bare ? undefined : (rootRef) => <FindBar rootRef={rootRef} />,
-                  queued: 2,
+                  queued: relay && width === 720 ? 0 : 2,
+                  boardRelay: relay ? { worktreeId: 'wt-place', sessionId: 'sess-1' } : undefined,
                   tasks: !bare,
                   hosted: true,
                   dockTranscript: true,
@@ -176,11 +194,19 @@ function scene(
     interact: async (frame) => {
       await setRendererUiLanguage(zh === 'zh-Hant' ? 'zh-Hant' : zh ? 'zh' : 'en')
       await (prompt === 'folded' ? foldQuestion(frame) : bare ? undefined : showJumpToLatest(frame))
+      if (relay && width === 720) {
+        frame
+          .querySelector<HTMLButtonElement>('[data-board-chat-relay] button[aria-expanded]')
+          ?.click()
+      }
     }
   })
 }
 
 export const limit320 = scene(320, { usage: limitHit })
+export const relay320 = scene(320, { usage: limitHit, relay: true, zh: true })
+export const relay390 = scene(390, { usage: back, relay: true, zh: true, question: true })
+export const relay720 = scene(720, { usage: limitHit, relay: true, zh: true })
 export const limit390 = scene(390, { usage: limitHit })
 export const limit720 = scene(720, { usage: limitHit })
 export const auto320 = scene(320, { usage: autoOn })

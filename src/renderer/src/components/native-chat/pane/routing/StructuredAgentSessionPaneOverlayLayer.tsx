@@ -17,6 +17,7 @@ import { NativeChatPaneLifetime } from '../ownership/native-chat-pane-lifetime'
 import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { NativeChatViewTabContext } from '../ownership/native-chat-view-memory'
 import { forgetChatLayer, reportChatLayerTabs } from './native-chat-closed-tab-release'
+import { useHiddenChatTabIds } from '@/lib/agent-session/hidden-chat-tab-views'
 
 const NativeChatView = lazy(() => import('../../NativeChatView'))
 const BotGroupChat = lazy(() =>
@@ -167,6 +168,7 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
       }))
     )
     const focusGroup = useAppStore((state) => state.focusGroup)
+    const hiddenChatTabIds = useHiddenChatTabIds()
     const focusOwningGroup = useCallback(
       (groupId: string) => focusGroup(worktreeId, groupId),
       [focusGroup, worktreeId]
@@ -198,8 +200,18 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
       () =>
         useWindowChatSurface || (!isWorktreeActive && !preparingHandoff)
           ? EMPTY_STRUCTURED_TABS
-          : structuredTabs.filter((tab) => groupActiveTabById.get(tab.groupId) === tab.id),
-      [useWindowChatSurface, isWorktreeActive, preparingHandoff, structuredTabs, groupActiveTabById]
+          : structuredTabs.filter(
+              (tab) =>
+                groupActiveTabById.get(tab.groupId) === tab.id && !hiddenChatTabIds.has(tab.id)
+            ),
+      [
+        useWindowChatSurface,
+        isWorktreeActive,
+        preparingHandoff,
+        structuredTabs,
+        groupActiveTabById,
+        hiddenChatTabIds
+      ]
     )
 
     return (

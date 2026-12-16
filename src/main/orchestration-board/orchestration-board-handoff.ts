@@ -1,4 +1,6 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
+import { updateBranchNote } from './orchestration-board-branch-note'
+import { boardPreview } from '../../shared/orchestration-board/orchestration-instructions'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
@@ -10,6 +12,7 @@ import type {
   StagingSuggestion,
   SubtaskItem
 } from '../../shared/orchestration-board/orchestration-board-types'
+import { suggestRequirementForText } from '../../shared/orchestration-board/orchestration-miku-router'
 
 function expandHome(inputPath: string): string {
   if (inputPath === '~') {
@@ -117,38 +120,43 @@ export async function writeBasicMemoryCrossAgentHandoff(input: {
     '',
     `### 跨 Agent 交接 · #${input.subtask.seq} ${input.subtask.title} (${stamp})`,
     `- [handoff] 锚点 \`${anchor}\`：\`${input.fromAgent}\` -> \`${input.toAgent} / ${input.toModel} (${input.toEffort})\``,
-    ...(input.userNote?.trim() ? [`- [note] 交接说明：${input.userNote.trim()}`] : []),
-    ...(input.subtask.notes ? [`- [context] 已有进展：${input.subtask.notes.slice(0, 400)}`] : []),
+    ...(input.userNote?.trim() ? [`- [note] 交接说明：${boardPreview(input.userNote)}`] : []),
+    ...(input.subtask.notes
+      ? [`- [context] 已有进展：${boardPreview(input.subtask.notes).slice(0, 400)}`]
+      : []),
+    ...input.subtask.runs
+      .filter((run) => run.resultPreview)
+      .slice(-2)
+      .map((run) => `- [progress] ${run.instruction?.title || '最近交付'}：${run.resultPreview}`),
     `- [diff] 工作区状态：${diffSummary.split('\n').slice(-2).join(' | ')}`,
     ''
   ].join('\n')
 
-  let existing = ''
-  try {
-    existing = await readFile(notePath, 'utf8')
-  } catch {
-    existing = [
-      '---',
-      `title: ${noteTitle}`,
-      'type: worktree-context',
-      'status: active',
-      'tags:',
-      '  - worktree',
-      '  - handoff',
-      '---',
-      '',
-      `# ${noteTitle}`,
-      '',
-      '## 置顶定论与约束',
-      ...(input.requirement.constraints.length > 0
-        ? input.requirement.constraints.map((line) => `- [constraint] ${line}`)
-        : ['- [context] 由 Orca 多需求编排看板初始化']),
-      '',
-      '## 交接与进度记录',
-      ''
-    ].join('\n')
-  }
-  await writeFile(notePath, `${existing.trimEnd()}\n${block}`, 'utf8')
+  await updateBranchNote(notePath, (current) => {
+    const existing =
+      current ??
+      [
+        '---',
+        `title: ${noteTitle}`,
+        'type: worktree-context',
+        'status: active',
+        'tags:',
+        '  - worktree',
+        '  - handoff',
+        '---',
+        '',
+        `# ${noteTitle}`,
+        '',
+        '## 置顶定论与约束',
+        ...(input.requirement.constraints.length > 0
+          ? input.requirement.constraints.map((line) => `- [constraint] ${line}`)
+          : ['- [context] 由 Orca 多需求编排看板初始化']),
+        '',
+        '## 交接与进度记录',
+        ''
+      ].join('\n')
+    return `${existing.trimEnd()}\n${block}`
+  })
   return {
     notePath,
     anchor,
@@ -193,36 +201,5 @@ export function suggestRequirementForStagingCard(
   card: Pick<StagingCard, 'title' | 'body'>,
   requirements: readonly RequirementItem[]
 ): StagingSuggestion | null {
-  const haystack = `${card.title} ${card.body}`.toLowerCase()
-  if (!haystack.trim() || requirements.length === 0) {
-    return null
-  }
-  let best: { req: RequirementItem; score: number; matched: string } | null = null
-  for (const req of requirements) {
-    const tokens = [req.name, req.branch ?? '', req.repoName ?? '']
-      .flatMap((part) => part.toLowerCase().split(/[^a-z0-9\u4e00-\u9fa5]+/))
-      .filter((token) => token.length >= 2)
-    let score = 0
-    let matched = ''
-    for (const token of tokens) {
-      if (haystack.includes(token)) {
-        score += token.length >= 4 ? 0.55 : 0.35
-        if (!matched) {
-          matched = token
-        }
-      }
-    }
-    if (score >= 0.35 && (!best || score > best.score)) {
-      best = { req, score: Math.min(0.96, score), matched }
-    }
-  }
-  if (!best) {
-    return null
-  }
-  return {
-    requirementId: best.req.id,
-    requirementName: best.req.name,
-    confidence: best.score,
-    reason: `命中关键词「${best.matched}」`
-  }
+  return suggestRequirementForText(card, requirements)
 }

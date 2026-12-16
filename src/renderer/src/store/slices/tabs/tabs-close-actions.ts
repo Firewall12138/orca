@@ -48,6 +48,7 @@ export function createTabsCloseActions(
 ): Pick<TabsSlice, 'closeUnifiedTab'> {
   return {
     closeUnifiedTab: (tabId, opts) => {
+      clearHiddenChatTabView(tabId)
       const state = get()
       const found = findTabAndWorktree(state.unifiedTabsByWorktree, tabId)
       if (!found) {
@@ -303,3 +304,4 @@ function editorTabReopenRecord(
   const placeholder = file?.isUntitled && !file.isDirty && !state.editorDrafts[file.id]
   return placeholder || file?.mode === 'markdown-preview' ? 'cleanup' : 'user'
 }
+import { clearHiddenChatTabView } from '@/lib/agent-session/hidden-chat-tab-views'

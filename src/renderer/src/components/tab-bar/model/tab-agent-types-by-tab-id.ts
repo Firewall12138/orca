@@ -1,4 +1,6 @@
 import { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
+import { useAppStore } from '@/store/index'
+import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
   agentStatusEntries,
   type AgentStatusRows
@@ -36,8 +38,8 @@ export function selectTabAgentTypesByTabId(
   }
   for (const [key, row] of rows) {
     const colon = key.indexOf(':'),
-      tabId = key.slice(0, colon)
-    if (colon <= 0 || claimed.has(tabId)) {
+      tabId = row.tabId || (colon > 0 ? key.slice(0, colon) : '')
+    if (!tabId || claimed.has(tabId)) {
       continue
     }
     claimed.add(tabId)
@@ -83,3 +85,9 @@ export function createTabBarAgentProjectionSelector(): (
   }
 }
 export const selectTabBarAgentProjections = createTabBarAgentProjectionSelector()
+
+export function useLiveChatTabAgent(sessionId: string | null): AgentType | undefined {
+  return useAppStore((state) =>
+    sessionId ? state.agentStatusByPaneKey.get(chatPaneKey(sessionId))?.agentType : undefined
+  )
+}

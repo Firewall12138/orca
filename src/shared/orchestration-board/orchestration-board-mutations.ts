@@ -3,7 +3,8 @@ import type {
   OrchestrationBoardState,
   RichAttachment
 } from './orchestration-board-types'
-import { normalizeQueueOrders } from './orchestration-slot-scheduler'
+import { buildRoutingProfile } from './orchestration-routing-profile'
+import { normalizeQueueOrders, spliceSubtaskOutOfChain } from './orchestration-slot-scheduler'
 
 function makeId(prefix: string, now: number, suffix: string | number): string {
   return `${prefix}-${now.toString(36)}-${suffix}`
@@ -85,7 +86,21 @@ export function mergeBigTasksWithArchive(
   ]
   const nextBigTasks = state.bigTasks
     .filter((bt) => bt.id !== source.id)
-    .map((bt) => (bt.id !== target.id ? bt : { ...bt, pinnedFacts: mergedFacts, updatedAt: now }))
+    .map((bt) =>
+      bt.id !== target.id
+        ? bt
+        : {
+            ...bt,
+            pinnedFacts: mergedFacts,
+            updatedAt: now,
+            slots: [
+              ...bt.slots,
+              ...source.slots.filter(
+                (slot) => slot.busySubtaskId && !bt.slots.some((s) => s.id === slot.id)
+              )
+            ]
+          }
+    )
   const movedSubtasks = normalizeQueueOrders(
     state.subtasks.map((item) =>
       item.bigTaskId !== source.id
@@ -136,7 +151,8 @@ export function mergeSubtasksWithArchive(
   }
   const mergedNotes = [
     target.notes,
-    `[合并自 #${source.seq} ${source.title}] ${input.reason?.trim() || source.notes}`.trim()
+    `[合并自 #${source.seq} ${source.title}] ${input.reason?.trim() || ''}`.trim(),
+    source.notes
   ]
     .filter(Boolean)
     .join('\n\n')
@@ -146,8 +162,12 @@ export function mergeSubtasksWithArchive(
       .filter((slot) => !(slot.kind === 'temporary' && slot.busySubtaskId === source.id))
       .map((slot) => (slot.busySubtaskId === source.id ? { ...slot, busySubtaskId: null } : slot))
   }))
+  const sourceTags = source.routingProfile?.domainTags ?? []
+  const sourceAliases = source.routingProfile?.entityAliases ?? []
+  const sourceTermSet = new Set([...sourceTags, ...sourceAliases].map((t) => t.toLowerCase()))
+  const spliced = spliceSubtaskOutOfChain(state.subtasks, source.id, now)
   const nextSubtasks = normalizeQueueOrders(
-    state.subtasks
+    spliced
       .filter((item) => item.id !== source.id)
       .map((item) =>
         item.id !== target.id
@@ -155,12 +175,34 @@ export function mergeSubtasksWithArchive(
           : {
               ...item,
               notes: mergedNotes,
-              runs: [...item.runs, ...source.runs],
+              pendingInstructions: [
+                ...(item.pendingInstructions ?? []),
+                ...(source.pendingInstructions ?? [])
+              ],
+              feishuOrigin: item.feishuOrigin ?? source.feishuOrigin,
+              // Prepend source runs so target keeps ownership of its own latest sessionId/activeRunId.
+              runs: [...source.runs, ...item.runs],
               attachments: [
                 ...item.attachments,
                 ...source.attachments,
                 ...(input.attachments ?? [])
               ],
+              routingProfile: (() => {
+                const rebuilt = buildRoutingProfile({
+                  title: item.title,
+                  notes: mergedNotes,
+                  diffStat: item.diffStat,
+                  existing: item.routingProfile,
+                  extraDomainTags: [...sourceTags, ...sourceAliases].slice(0, 8),
+                  now
+                })
+                return {
+                  ...rebuilt,
+                  negativeTags: rebuilt.negativeTags.filter(
+                    (neg) => !sourceTermSet.has(neg.toLowerCase())
+                  )
+                }
+              })(),
               updatedAt: now
             }
       ),
@@ -218,11 +260,12 @@ export function absorbOrDiscardSubtask(
       .filter((slot) => !(slot.kind === 'temporary' && slot.busySubtaskId === subtask.id))
       .map((slot) => (slot.busySubtaskId === subtask.id ? { ...slot, busySubtaskId: null } : slot))
   }))
+  const spliced = spliceSubtaskOutOfChain(state.subtasks, subtask.id, now)
   return {
     ...state,
     bigTasks: nextBigTasks,
     subtasks: normalizeQueueOrders(
-      state.subtasks.filter((item) => item.id !== subtask.id),
+      spliced.filter((item) => item.id !== subtask.id),
       subtask.bigTaskId
     ),
     externalWaits: state.externalWaits.filter((wait) => wait.subtaskId !== subtask.id),

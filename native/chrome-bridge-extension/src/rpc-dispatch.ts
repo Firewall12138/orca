@@ -11,6 +11,7 @@ import {
   handleCuaInput,
   runOverlay
 } from './rpc-input-handlers'
+import { handleFlowRpc } from './rpc-flow-handlers'
 import type { TabGroupController } from './tab-groups'
 
 export type DownloadRecord = {
@@ -264,6 +265,12 @@ export async function dispatchBridgeRpc(
       return { logs: ctx.cdp.getConsoleLogs(tabId, Number(p.limit ?? 100)) }
     case 'page.network':
       return { requests: ctx.cdp.getNetworkRequests(tabId, Number(p.limit ?? 100)) }
+    case 'page.flowStart':
+    case 'page.flowStop':
+    case 'page.flowStatus':
+    case 'page.flowDump':
+    case 'page.flowClear':
+      return handleFlowRpc(ctx, req.method, tabId, p)
     case 'page.downloads':
       return { downloads: ctx.getRecentDownloads() }
     default:

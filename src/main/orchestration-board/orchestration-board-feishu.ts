@@ -4,30 +4,54 @@ import type {
   FeishuMessageOrigin,
   FeishuQrPollResult,
   FeishuQrStartResult,
-  OrchestrationBoardState,
-  StagingCard
+  OrchestrationBoardState
 } from '../../shared/orchestration-board/orchestration-board-types'
-import {
-  beginLarkRegistration,
-  pollLarkRegistration,
-  type LarkRegistrationSession
-} from '../lark/lark-register-client'
+import type { LarkRegistrationSession } from '../lark/lark-register-client'
 import { LarkRestClient } from '../lark/lark-rest-client'
 import { LarkWsClient } from '../lark/lark-ws-client'
 import { decodeInboundMessageEvent, type LarkInboundMessageEvent } from '../lark/lark-ws-events'
 import { parseFeishuInboundEvent } from './orchestration-board-feishu-parser'
 import {
-  readEncryptedFeishuSecret,
-  writeEncryptedFeishuSecret
-} from './orchestration-board-feishu-secrets'
+  deliverFeishuInboundReceipt,
+  FeishuInboundCoalescer,
+  type FeishuCoalesceFlushPayload
+} from './orchestration-board-feishu-coalesce'
+import {
+  appendInboundCardToBoardState,
+  buildInboundFeishuStagingCard,
+  collectFeishuParentIds,
+  findAbsorbedFeishuStagingCard,
+  isFeishuInboundAllowed,
+  isFeishuForwardAlreadyHandled,
+  mergeUniqueFeishuAttachments,
+  replyToFeishuOriginWithClient,
+  resolveFeishuInboundRoute
+} from './orchestration-board-feishu-policy'
+import {
+  pollFeishuQrRegistration,
+  saveFeishuBridgeConfig,
+  startFeishuQrRegistration
+} from './orchestration-board-feishu-qr'
+import { readEncryptedFeishuSecret } from './orchestration-board-feishu-secrets'
 import { suggestRequirementForStagingCard } from './orchestration-board-handoff'
+import { dispatchStagingCardToMiku } from './orchestration-board-miku-routes'
 import { orchestrationBoardStore } from './orchestration-board-store'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
 class OrchestrationFeishuBridge {
   private wsClient: LarkWsClient | null = null
   private restClient: LarkRestClient | null = null
+  private runtime: OrcaRuntimeService | undefined
   private readonly qrSessions = new Map<string, LarkRegistrationSession>()
   private readonly seenMessageIds = new Set<string>()
+  private readonly chatChains = new Map<string, Promise<void>>()
+  private readonly coalescer = new FeishuInboundCoalescer({
+    onFlush: (payload) => this.flushCoalescedInbound(payload)
+  })
+
+  setRuntime(runtime?: OrcaRuntimeService): void {
+    this.runtime = runtime
+  }
 
   async startIfEnabled(): Promise<void> {
     const state = await orchestrationBoardStore.getState()
@@ -36,75 +60,15 @@ class OrchestrationFeishuBridge {
     }
   }
 
-  async startQrRegistration(region: LarkRegion, botName: string): Promise<FeishuQrStartResult> {
-    const session = await beginLarkRegistration({
-      region,
-      botName: botName.trim() || 'Miku Orca'
-    })
-    const sessionId = `fqr-${Date.now().toString(36)}`
-    this.qrSessions.set(sessionId, session)
-    const { default: QRCode } = await import('qrcode')
-    const svg = await QRCode.toString(session.verificationUriComplete, {
-      type: 'svg',
-      margin: 1,
-      width: 180
-    })
-    const qrSvgDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
-    return {
-      sessionId,
-      verificationUriComplete: session.verificationUriComplete,
-      qrSvgDataUrl,
-      expiresAt: session.expiresAt,
-      intervalSec: session.intervalSec
-    }
+  startQrRegistration(region: LarkRegion, botName: string): Promise<FeishuQrStartResult> {
+    return startFeishuQrRegistration(this.qrSessions, region, botName)
   }
 
-  async pollQrRegistration(sessionId: string): Promise<FeishuQrPollResult> {
-    const session = this.qrSessions.get(sessionId)
-    if (!session) {
-      return { status: 'expired', message: '二维码会话已失效，请重新生成' }
-    }
-    const polled = await pollLarkRegistration(session)
-    if (polled.status === 'domain_switched') {
-      this.qrSessions.set(sessionId, { ...session, region: polled.region })
-      return { status: 'pending', nextIntervalSec: polled.nextIntervalSec }
-    }
-    if (polled.status === 'pending') {
-      return { status: 'pending', nextIntervalSec: polled.nextIntervalSec }
-    }
-    this.qrSessions.delete(sessionId)
-    if (polled.status === 'completed') {
-      await writeEncryptedFeishuSecret(polled.clientSecret)
-      const rest = new LarkRestClient({
-        appId: polled.clientId,
-        appSecret: polled.clientSecret,
-        region: polled.region
-      })
-      const botInfo = await rest.getBotInfo().catch(() => null)
-      await orchestrationBoardStore.mutate((prev) => ({
-        ...prev,
-        feishu: {
-          ...prev.feishu,
-          enabled: true,
-          region: polled.region,
-          appId: polled.clientId,
-          hasSecret: true,
-          botName: botInfo?.appName || prev.feishu.botName || 'Miku',
-          botOpenId: botInfo?.openId || prev.feishu.botOpenId,
-          allowedSenderOpenIds:
-            polled.ownerOpenId && !prev.feishu.allowedSenderOpenIds.includes(polled.ownerOpenId)
-              ? [...prev.feishu.allowedSenderOpenIds, polled.ownerOpenId]
-              : prev.feishu.allowedSenderOpenIds,
-          lastError: null
-        }
-      }))
-      await this.connectCurrent()
-      return { status: 'completed', appId: polled.clientId, botName: botInfo?.appName || 'Miku' }
-    }
-    return { status: polled.status, message: 'message' in polled ? polled.message : undefined }
+  pollQrRegistration(sessionId: string): Promise<FeishuQrPollResult> {
+    return pollFeishuQrRegistration(this.qrSessions, sessionId, () => this.connectCurrent())
   }
 
-  async saveConfig(input: {
+  saveConfig(input: {
     enabled: boolean
     region: LarkRegion
     appId: string
@@ -113,31 +77,14 @@ class OrchestrationFeishuBridge {
     allowedChatIds: string[]
     allowedSenderOpenIds: string[]
   }): Promise<OrchestrationBoardState> {
-    if (input.appSecret?.trim()) {
-      await writeEncryptedFeishuSecret(input.appSecret.trim())
-    }
-    const hasSecret = Boolean(await readEncryptedFeishuSecret())
-    const next = await orchestrationBoardStore.mutate((prev) => ({
-      ...prev,
-      feishu: {
-        ...prev.feishu,
-        enabled: input.enabled,
-        region: input.region,
-        appId: input.appId.trim(),
-        hasSecret,
-        defaultRoute: input.defaultRoute,
-        allowedChatIds: input.allowedChatIds,
-        allowedSenderOpenIds: input.allowedSenderOpenIds,
-        lastError: null
-      }
-    }))
-    await (next.feishu.enabled && next.feishu.appId && hasSecret
-      ? this.connectCurrent()
-      : this.disconnect())
-    return orchestrationBoardStore.getState()
+    return saveFeishuBridgeConfig(input, {
+      connect: () => this.connectCurrent(),
+      disconnect: () => this.disconnect()
+    })
   }
 
   async disconnect(): Promise<void> {
+    this.coalescer.clear()
     this.wsClient?.close()
     this.wsClient = null
     this.restClient = null
@@ -198,17 +145,7 @@ class OrchestrationFeishuBridge {
     if (!this.restClient) {
       return { ok: false, error: '飞书桥接未连接' }
     }
-    try {
-      await this.restClient.replyMessage({
-        messageId: origin.messageId,
-        msgType: 'text',
-        content: { text },
-        replyInThread: true
-      })
-      return { ok: true }
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) }
-    }
+    return replyToFeishuOriginWithClient(this.restClient, origin, text)
   }
 
   private async handleInbound(event: LarkInboundMessageEvent): Promise<void> {
@@ -219,12 +156,24 @@ class OrchestrationFeishuBridge {
     if (this.seenMessageIds.size > 500) {
       this.seenMessageIds.clear()
     }
+    // Serialize inbound messages per chat so forward + quick reply never race on staging absorption.
+    const prev = this.chatChains.get(event.chatId) ?? Promise.resolve()
+    const next = prev.catch(() => undefined).then(() => this.processInboundSerialized(event))
+    this.chatChains.set(event.chatId, next)
+    await next
+  }
+
+  private async processInboundSerialized(event: LarkInboundMessageEvent): Promise<void> {
     const state = await orchestrationBoardStore.getState()
-    const { allowedChatIds, allowedSenderOpenIds, botOpenId, defaultRoute } = state.feishu
-    if (allowedChatIds.length > 0 && !allowedChatIds.includes(event.chatId)) {
-      return
-    }
-    if (allowedSenderOpenIds.length > 0 && !allowedSenderOpenIds.includes(event.senderOpenId)) {
+    const { botOpenId } = state.feishu
+    const access = isFeishuInboundAllowed(event, state.feishu)
+    if (!access.allowed) {
+      console.warn('[orchestration-feishu] inbound message rejected by allowlist', {
+        reason: access.reason,
+        chatId: event.chatId,
+        chatType: event.chatType,
+        messageId: event.messageId
+      })
       return
     }
     if (!this.restClient) {
@@ -234,52 +183,117 @@ class OrchestrationFeishuBridge {
     if (!parsed) {
       return
     }
+    const latestState = await orchestrationBoardStore.getState()
+    const route = resolveFeishuInboundRoute({
+      chatType: event.chatType,
+      defaultRoute: latestState.feishu.defaultRoute,
+      parsed
+    })
+    if (route === 'staging' && isFeishuForwardAlreadyHandled(latestState, event.messageId)) {
+      void this.restClient.addReaction(event.messageId, 'EYES').catch(() => undefined)
+      return
+    }
+    const parentRefs = {
+      quotedMessageId: parsed.quotedMessageId,
+      parentId: event.parentId,
+      rootId: event.rootId
+    }
+    const parentIdList = collectFeishuParentIds(parentRefs)
+    const parentIdSet = new Set(parentIdList)
+    const matchedPending =
+      event.chatType === 'p2p'
+        ? this.coalescer.matchPendingForCoalesce(event.chatId, parentIdList)
+        : null
+    if (event.chatType === 'p2p' && !matchedPending && this.coalescer.getPending(event.chatId)) {
+      await this.coalescer.flushNow(event.chatId)
+    }
+    const absorbedStagingCard =
+      matchedPending?.entry.card ??
+      findAbsorbedFeishuStagingCard(latestState.stagingCards, parentRefs)
+    const resolvedBody =
+      !parsed.quotedMessageId && absorbedStagingCard?.body
+        ? `${parsed.body}\n\n[引用原消息]\n${absorbedStagingCard.body}`
+        : parsed.body
+    const mergedAttachments = absorbedStagingCard
+      ? mergeUniqueFeishuAttachments(parsed.attachments, absorbedStagingCard.attachments)
+      : parsed.attachments
     const now = Date.now()
     const suggestion = suggestRequirementForStagingCard(
-      { title: parsed.title, body: parsed.body },
-      state.requirements
+      { title: parsed.title, body: resolvedBody },
+      latestState.requirements
     )
-    const route: 'staging' | 'miku' =
-      parsed.directMikuRequested || defaultRoute === 'miku' ? 'miku' : 'staging'
-    const card: StagingCard = {
-      id: `stg-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-      title: parsed.title,
-      body: parsed.body,
-      attachments: parsed.attachments,
-      source: 'feishu',
-      requirementId: null,
-      suggestion,
-      classifying: false,
-      feishuOrigin: {
-        appId: event.appId,
-        chatId: event.chatId,
-        messageId: event.messageId,
-        threadId: event.threadId,
-        rootId: event.rootId,
-        senderOpenId: event.senderOpenId
-      },
-      createdAt: now
+    const feishuOrigin: FeishuMessageOrigin = {
+      appId: event.appId,
+      chatId: event.chatId,
+      chatType: event.chatType,
+      messageId: event.messageId,
+      threadId: event.threadId,
+      rootId: event.rootId,
+      senderOpenId: event.senderOpenId
     }
-    await orchestrationBoardStore.mutate((prev) => ({
-      ...prev,
-      stagingCards: [card, ...prev.stagingCards],
-      feishu: {
-        ...prev.feishu,
-        recentInbound: [
-          {
-            id: card.id,
-            messageId: event.messageId,
-            chatId: event.chatId,
-            senderOpenId: event.senderOpenId,
-            preview: parsed.title,
-            routedTo: route,
-            receivedAt: now
-          },
-          ...prev.feishu.recentInbound
-        ].slice(0, 20)
-      }
-    }))
+    const card = buildInboundFeishuStagingCard({
+      now,
+      title: parsed.title,
+      body: resolvedBody,
+      attachments: mergedAttachments,
+      route,
+      feishuOrigin,
+      suggestion,
+      absorbed: absorbedStagingCard
+    })
+    await orchestrationBoardStore.mutate((prev) =>
+      appendInboundCardToBoardState(prev, {
+        card,
+        route,
+        absorbedId: absorbedStagingCard?.id,
+        parentIdSet,
+        now
+      })
+    )
     void this.restClient.addReaction(event.messageId, 'EYES').catch(() => undefined)
+    const meta = {
+      chatType: event.chatType,
+      isPureForward: parsed.isPureForward,
+      suggestedRequirementName: card.suggestion?.requirementName
+    }
+    const urgentImmediate = /立即执行|马上执行|立刻执行|直派/i.test(parsed.body)
+    if (event.chatType === 'p2p' && !urgentImmediate) {
+      const delayKind = matchedPending || parentIdList.length > 0 ? 'reply' : 'top_level'
+      this.coalescer.schedule({
+        chatId: event.chatId,
+        route,
+        card,
+        feishuOrigin,
+        meta,
+        messageIds: parentIdList,
+        delayKind
+      })
+      return
+    }
+    await deliverFeishuInboundReceipt({
+      route,
+      card,
+      feishuOrigin,
+      meta,
+      dispatchToMiku: (c) => dispatchStagingCardToMiku(this.runtime, c),
+      replyToOrigin: (origin, text) => this.replyToOrigin(origin, text)
+    })
+  }
+
+  private async flushCoalescedInbound(payload: FeishuCoalesceFlushPayload): Promise<void> {
+    const latest = await orchestrationBoardStore.getState()
+    const stillPending = latest.stagingCards.find((item) => item.id === payload.card.id)
+    if (!stillPending) {
+      return
+    }
+    await deliverFeishuInboundReceipt({
+      route: payload.route,
+      card: stillPending,
+      feishuOrigin: payload.feishuOrigin,
+      meta: payload.meta,
+      dispatchToMiku: (c) => dispatchStagingCardToMiku(this.runtime, c),
+      replyToOrigin: (origin, text) => this.replyToOrigin(origin, text)
+    })
   }
 
   private async updateWsState(

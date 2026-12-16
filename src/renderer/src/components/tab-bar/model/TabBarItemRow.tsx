@@ -24,6 +24,7 @@ import {
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
 import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import { useAppStore } from '../../../store/index'
+import { useLiveChatTabAgent } from './tab-agent-types-by-tab-id'
 import {
   useLiveTabLabel,
   useLiveTerminalTabTitle
@@ -115,6 +116,9 @@ function TabBarItemRow({
     item.type === 'agent-session' || item.type === 'room' || item.type === 'simulator'
       ? item.data.label
       : ''
+  )
+  const liveChatAgent = useLiveChatTabAgent(
+    item.type === 'agent-session' ? item.data.entityId : null
   )
   const effectiveItem: TabBarItem =
     item.type === 'terminal' && liveTerminalTitle !== item.data.title
@@ -238,11 +242,10 @@ function TabBarItemRow({
   }
   if (effectiveItem.type === 'agent-session') {
     const chatTab = effectiveItem.data
-    const effectiveAgent = liveAgent ?? chatTab.agentSessionAgent
+    const effectiveAgent = liveChatAgent ?? liveAgent ?? chatTab.agentSessionAgent
     const nativeChat = { sessionId: chatTab.entityId, agent: effectiveAgent }
     const customLabel = chatNaming.userNamed && conversationName ? null : chatTab.customLabel
-    const forkSourceId = chatNaming.forkSourceId
-    const fork = forkSourceId
+    const fork = chatNaming.forkSourceId
       ? {
           markedTitle: forkMarkedNameText(
             t,
@@ -253,7 +256,7 @@ function TabBarItemRow({
               t,
               readStructuredChatSessionNamingOnTabHost(
                 chatTab,
-                forkSourceId,
+                chatNaming.forkSourceId!,
                 useAppStore.getState()
               ),
               defaultAgentChatLabel(effectiveAgent)

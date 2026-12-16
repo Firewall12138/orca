@@ -23463,6 +23463,15 @@
       "promptSuggestion": {
         "accept": "Accept suggestion"
       },
+      "boardRelay": {
+        "queued": "Queue next",
+        "label": "Board queue",
+        "paused": "Queue paused",
+        "inChat": "Managed in chat",
+        "fork": "Run separately",
+        "task": "Board task",
+        "add": "Add"
+      },
       "queuedMessages": {
         "steer": "Steer",
         "send": "Send",

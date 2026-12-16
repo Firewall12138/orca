@@ -13,6 +13,7 @@ import {
 import { LiveDecode, warmUpLiveDecode } from './stt-live-decode'
 import { loadSileroVad, VadPauseSegmenter } from './stt-vad-pause-segmenter'
 import type { SttRecognizer, SttRecognizerInit, SttRecognizerPost } from './stt-recognizer'
+import { buildSttContextPrompt } from './stt-context-prompt'
 
 // Past ~8 threads decode slowed 2-4x under load in the 2026-11 benchmark; E-cores and SMT siblings
 // don't help. Half the logical CPUs is close to the performance cores on Apple silicon and SMT x86.
@@ -83,8 +84,8 @@ export async function createTranscribeCppRecognizer(
   // A plain list as context, not the `vocabulary` option: in the 2026-11 dev bench that dropped
   // Whisper's sentence-final periods. Whisper keeps a long prompt's end, so the first terms go last.
   const streamOptions = (vocabulary: readonly string[]): TranscribeCpp.TranscribeOptions =>
-    vocabulary.length > 0 && model.supports('context_prompt')
-      ? { ...baseOptions, prompt: `${vocabulary.toReversed().join(', ')}.` }
+    model.supports('context_prompt')
+      ? { ...baseOptions, prompt: buildSttContextPrompt(language, vocabulary) }
       : baseOptions
   const modelRate = model.capabilities.nativeSampleRate || init.sampleRate
   const vadModel = await loadSileroVad(transcribe, init.vadModelPath, modelRate)

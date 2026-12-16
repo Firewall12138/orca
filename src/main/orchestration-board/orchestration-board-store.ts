@@ -4,11 +4,22 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { createInitialOrchestrationBoardState } from '../../shared/orchestration-board/orchestration-board-defaults'
+import { normalizeOrchestrationBotConfig } from '../../shared/orchestration-board/orchestration-bot-config'
+import { publishMainBoardBotConfig } from '../../shared/orchestration-board/orchestration-bot-visibility-bridge'
+import { detectLegacyVocaloidPresetUsage } from './orchestration-board-bot-presets'
 import {
   mergeUniversalAgentCatalog,
   modelChoiceFromSessionOption,
   normalizeAgentVisibilityPreferences
 } from '../../shared/orchestration-board/orchestration-agent-catalog'
+import {
+  healDuplicateRunningSessionOwners,
+  healGhostRunningSubtasks,
+  healOrphanedBusySlots
+} from '../../shared/orchestration-board/orchestration-session-ownership'
+import { healLegacyMergedBigTasks } from '../../shared/orchestration-board/orchestration-board-archive'
+import { ensureBoardRoutingProfiles } from '../../shared/orchestration-board/orchestration-routing-profile'
+import { pruneStaleMergeSuggestions } from '../../shared/orchestration-board/orchestration-merge-advisor'
 import type {
   AgentCatalogItem,
   AgentModelChoice,
@@ -29,6 +40,14 @@ export function boardAttachmentsDir(): string {
   return join(boardDataDir(), 'attachments')
 }
 
+export function boardMikuRoutesDir(): string {
+  return join(boardDataDir(), 'miku-routes')
+}
+
+export function boardExternalWaitsInboxDir(): string {
+  return join(boardDataDir(), 'external-waits-inbox')
+}
+
 export function boardFeishuSecretPath(): string {
   return join(boardDataDir(), 'feishu-secret.enc')
 }
@@ -37,11 +56,36 @@ function boardStateFilePath(): string {
   return join(boardDataDir(), 'state.json')
 }
 
+function mergeProbeScriptsWithBuiltIns(
+  persisted: readonly OrchestrationBoardState['probeScripts'][number][] | undefined,
+  builtIns: readonly OrchestrationBoardState['probeScripts'][number][]
+): OrchestrationBoardState['probeScripts'] {
+  if (!persisted?.length) {
+    return [...builtIns]
+  }
+  const persistedIds = new Set(persisted.map((item) => item.id))
+  const missingBuiltIns = builtIns.filter((item) => item.builtIn && !persistedIds.has(item.id))
+  return [...missingBuiltIns, ...persisted]
+}
+
 function mergeWithDefaults(raw: Partial<OrchestrationBoardState>): OrchestrationBoardState {
   const base = createInitialOrchestrationBoardState()
+  const legacyPresetEnabled =
+    raw.botConfig === undefined ? detectLegacyVocaloidPresetUsage(raw) : false
   return {
     ...base,
     ...raw,
+    autoAdvanceQueue: raw.autoAdvanceQueue ?? true,
+    floatingTriggersEnabled: raw.floatingTriggersEnabled ?? true,
+    hiddenWorktreeIds: Array.isArray(raw.hiddenWorktreeIds) ? raw.hiddenWorktreeIds : [],
+    mergeAdvisor: {
+      lastScannedAt: raw.mergeAdvisor?.lastScannedAt ?? null,
+      lastBoardFingerprint: raw.mergeAdvisor?.lastBoardFingerprint ?? null,
+      suggestions: Array.isArray(raw.mergeAdvisor?.suggestions) ? raw.mergeAdvisor.suggestions : [],
+      dismissedPairKeys: Array.isArray(raw.mergeAdvisor?.dismissedPairKeys)
+        ? raw.mergeAdvisor.dismissedPairKeys
+        : []
+    },
     feishu: { ...base.feishu, ...raw.feishu },
     memory: { ...base.memory, ...raw.memory },
     redlines: {
@@ -49,7 +93,8 @@ function mergeWithDefaults(raw: Partial<OrchestrationBoardState>): Orchestration
       repoByPath: raw.redlines?.repoByPath ?? {}
     },
     vocaloidRoster: raw.vocaloidRoster?.length ? raw.vocaloidRoster : base.vocaloidRoster,
-    probeScripts: raw.probeScripts?.length ? raw.probeScripts : base.probeScripts,
+    botConfig: normalizeOrchestrationBotConfig(raw.botConfig, legacyPresetEnabled),
+    probeScripts: mergeProbeScriptsWithBuiltIns(raw.probeScripts, base.probeScripts),
     agentCatalog: mergeUniversalAgentCatalog({ persisted: raw.agentCatalog }),
     agentPreferences: normalizeAgentVisibilityPreferences(raw.agentPreferences)
   }
@@ -108,7 +153,9 @@ class OrchestrationBoardStore {
   private state: OrchestrationBoardState | null = null
   private loadPromise: Promise<OrchestrationBoardState> | null = null
   private writeQueue: Promise<void> = Promise.resolve()
-  private readonly listeners = new Set<(state: OrchestrationBoardState) => void>()
+  private readonly listeners = new Set<
+    (state: OrchestrationBoardState, prev: OrchestrationBoardState) => void
+  >()
 
   async getState(): Promise<OrchestrationBoardState> {
     if (this.state) {
@@ -120,6 +167,11 @@ class OrchestrationBoardStore {
     return this.loadPromise
   }
 
+  /** Synchronous read of already-loaded state for decoupled role resolution without forcing disk IO. */
+  peekState(): OrchestrationBoardState | null {
+    return this.state
+  }
+
   private async loadFromDisk(): Promise<OrchestrationBoardState> {
     await mkdir(boardDataDir(), { recursive: true })
     let loaded: OrchestrationBoardState
@@ -129,9 +181,26 @@ class OrchestrationBoardStore {
     } catch {
       loaded = createInitialOrchestrationBoardState()
     }
-    this.state = loaded
+    const now = Date.now()
+    const healed = pruneStaleMergeSuggestions(
+      ensureBoardRoutingProfiles(
+        healLegacyMergedBigTasks(
+          healDuplicateRunningSessionOwners(
+            healGhostRunningSubtasks(healOrphanedBusySlots(loaded, now), now, 0),
+            now
+          ),
+          now
+        ),
+        now
+      )
+    )
+    if (healed !== loaded) {
+      await this.persist(healed)
+    }
+    this.state = healed
+    publishMainBoardBotConfig(healed.botConfig)
     void this.refreshAgentCatalog()
-    return loaded
+    return healed
   }
 
   async refreshAgentCatalog(): Promise<OrchestrationBoardState> {
@@ -159,24 +228,40 @@ class OrchestrationBoardStore {
   }
 
   async replaceState(next: OrchestrationBoardState): Promise<OrchestrationBoardState> {
-    this.state = next
-    await this.persist(next)
-    this.broadcast(next)
-    return next
+    return this.mutate((prev) => {
+      if ((prev.revision ?? 0) !== (next.revision ?? 0)) {
+        throw new Error('BOARD_REVISION_CONFLICT: 看板已更新，请重新确认')
+      }
+      return next
+    })
   }
 
   async mutate(
     updater: (prev: OrchestrationBoardState) => OrchestrationBoardState
   ): Promise<OrchestrationBoardState> {
-    const prev = await this.getState()
-    const next = updater(prev)
-    if (next === prev) {
-      return prev
-    }
-    return this.replaceState(next)
+    const operation = this.writeQueue.then(async () => {
+      const prev = await this.getState()
+      const next = updater(prev)
+      if (next === prev) {
+        return prev
+      }
+      const saved = pruneStaleMergeSuggestions({ ...next, revision: (prev.revision ?? 0) + 1 })
+      await this.persist(saved)
+      this.state = saved
+      publishMainBoardBotConfig(saved.botConfig)
+      this.broadcast(saved, prev)
+      return saved
+    })
+    this.writeQueue = operation.then(
+      () => undefined,
+      () => undefined
+    )
+    return operation
   }
 
-  onChanged(listener: (state: OrchestrationBoardState) => void): () => void {
+  onChanged(
+    listener: (state: OrchestrationBoardState, prev: OrchestrationBoardState) => void
+  ): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
   }
@@ -210,25 +295,18 @@ class OrchestrationBoardStore {
     }
   }
 
-  private persist(next: OrchestrationBoardState): Promise<void> {
+  private async persist(next: OrchestrationBoardState): Promise<void> {
     const filePath = boardStateFilePath()
     const tmpPath = `${filePath}.${Date.now()}.tmp`
     const serialized = `${JSON.stringify(next, null, 2)}\n`
-    this.writeQueue = this.writeQueue
-      .then(async () => {
-        await mkdir(boardDataDir(), { recursive: true })
-        await writeFile(tmpPath, serialized, 'utf8')
-        await rename(tmpPath, filePath)
-      })
-      .catch((error) => {
-        console.warn('[orchestration-board] persist failed:', error)
-      })
-    return this.writeQueue
+    await mkdir(boardDataDir(), { recursive: true })
+    await writeFile(tmpPath, serialized, 'utf8')
+    await rename(tmpPath, filePath)
   }
 
-  private broadcast(next: OrchestrationBoardState): void {
+  private broadcast(next: OrchestrationBoardState, prev: OrchestrationBoardState): void {
     for (const listener of this.listeners) {
-      listener(next)
+      listener(next, prev)
     }
     for (const win of BrowserWindow.getAllWindows()) {
       if (!win.isDestroyed() && !win.webContents.isDestroyed()) {

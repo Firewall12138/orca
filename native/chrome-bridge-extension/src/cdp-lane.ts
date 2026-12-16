@@ -1,6 +1,7 @@
 import { bridgeRecord } from '../../../src/shared/browser/chrome-bridge/chrome-bridge-values'
 import { CdpAxTreeStore, type CdpAxNodeRaw, type NormalizedCdpAxNode } from './cdp-ax-tree'
 import { CdpEventBuffers, type ConsoleEntry, type NetworkEntry } from './cdp-events'
+import { CdpFlowRecorder, type FlowStartOptions } from './cdp-flow-recorder'
 import { dispatchCdpKeyChord } from './cdp-key-map'
 import type { PerTabQueue } from './tab-queue'
 
@@ -16,6 +17,7 @@ export class CdpLane {
   private readonly pendingEvals = new Map<number, number>()
   private readonly events = new CdpEventBuffers()
   private readonly axTreeStore = new CdpAxTreeStore()
+  readonly flow = new CdpFlowRecorder()
   private idleDetachMs = 20_000
 
   constructor(private readonly queue: PerTabQueue) {
@@ -26,11 +28,15 @@ export class CdpLane {
     })
     chrome.debugger.onEvent.addListener((source, method, params) => {
       if (source.tabId !== undefined) {
-        this.events.recordEvent(source.tabId, method, bridgeRecord(params), (tid) => {
+        const record = bridgeRecord(params)
+        this.events.recordEvent(source.tabId, method, record, (tid) => {
           void this.sendRaw(tid, 'Page.handleJavaScriptDialog', { accept: true }, 2_000).catch(
             () => {}
           )
         })
+        this.flow.handleDebuggerEvent(source, method, record, (target, m, p, timeoutMs) =>
+          this.sendRawTarget(target, m, p ?? {}, timeoutMs ?? 5_000)
+        )
       }
     })
   }
@@ -51,12 +57,38 @@ export class CdpLane {
     return this.events.getNetworkRequests(tabId, limit)
   }
 
+  async startFlowRecording(tabId: number, options: FlowStartOptions = {}) {
+    return this.queue.enqueue(tabId, async () => {
+      this.clearIdleTimer(tabId)
+      await this.ensureAttached(tabId)
+      await this.sendRaw(
+        tabId,
+        'Network.enable',
+        {
+          maxTotalBufferSize: 104857600,
+          maxResourceBufferSize: 20971520,
+          maxPostDataSize: 20971520
+        },
+        4_000
+      ).catch(() => {})
+      const tab = await chrome.tabs.get(tabId)
+      return this.flow.start(tabId, { url: tab.url ?? '', title: tab.title ?? '' }, options)
+    })
+  }
+
+  stopFlowRecording(tabId: number, reason = 'stopped') {
+    const session = this.flow.stop(tabId, reason)
+    this.scheduleIdleDetach(tabId)
+    return session
+  }
+
   cleanupTab(tabId: number): void {
     this.clearIdleTimer(tabId)
     this.attachedTabs.delete(tabId)
     this.pendingEvals.delete(tabId)
     this.blockedTabs.delete(tabId)
     this.axTreeStore.clearTab(tabId)
+    this.flow.cleanupTab(tabId)
   }
 
   async captureFullAxNodes(tabId: number, maxNodes = 450): Promise<NormalizedCdpAxNode[]> {
@@ -248,11 +280,20 @@ export class CdpLane {
     params: Record<string, unknown>,
     timeoutMs: number
   ): Promise<T> {
+    return this.sendRawTarget<T>({ tabId }, method, params, timeoutMs)
+  }
+
+  private sendRawTarget<T>(
+    source: chrome.debugger.Debuggee,
+    method: string,
+    params: Record<string, unknown>,
+    timeoutMs: number
+  ): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
-        reject(new Error(`CDP command timed out: ${method} on tab ${tabId}`))
+        reject(new Error(`CDP command timed out: ${method} on tab ${source.tabId ?? 'unknown'}`))
       }, timeoutMs)
-      chrome.debugger.sendCommand({ tabId }, method, params, (res) => {
+      chrome.debugger.sendCommand(source, method, params, (res) => {
         clearTimeout(timer)
         if (chrome.runtime.lastError) {
           reject(new Error(chrome.runtime.lastError.message))
@@ -266,12 +307,12 @@ export class CdpLane {
 
   private scheduleIdleDetach(tabId: number): void {
     this.clearIdleTimer(tabId)
-    if ((this.pendingEvals.get(tabId) ?? 0) > 0) {
+    if ((this.pendingEvals.get(tabId) ?? 0) > 0 || this.flow.isRecording(tabId)) {
       return
     }
     const timer = setTimeout(() => {
       this.idleTimers.delete(tabId)
-      if ((this.pendingEvals.get(tabId) ?? 0) === 0) {
+      if ((this.pendingEvals.get(tabId) ?? 0) === 0 && !this.flow.isRecording(tabId)) {
         void this.detachTab(tabId)
       }
     }, this.idleDetachMs)

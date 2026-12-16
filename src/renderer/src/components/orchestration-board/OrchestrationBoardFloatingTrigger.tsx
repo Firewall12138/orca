@@ -149,7 +149,10 @@ export function OrchestrationBoardFloatingTrigger({
   const showAttentionDot = !open && attentionCount > 0
 
   return (
-    <div className="fixed z-[46]" style={{ left: pos.left, top: pos.top }}>
+    <div
+      className="fixed z-[46]"
+      style={{ left: pos.left, top: pos.top, WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+    >
       <Tooltip>
         <TooltipTrigger asChild>
           <button

@@ -6,6 +6,7 @@ import { BOT_AGENTS } from '../../shared/bots/bot-agents'
 import type { BotAgent } from '../../shared/bot-types'
 import { botFolderName } from '../../shared/bots/bot-folder-name'
 import { BotLaunchSchema, type BotLaunch } from '../../shared/bots/bot-launch'
+import { enabledVocaloidPresetNameSet } from '../../shared/orchestration-board/orchestration-bot-config'
 import type { EngineSelection } from '../../shared/orchestration-board/orchestration-board-types'
 import type { BotController } from '../bots/bot-controller'
 import { detectInstalledAgentsWithShellPathHydration } from '../preflight/installed-agent-detection'
@@ -86,7 +87,7 @@ async function readTextSafe(filePath: string): Promise<string> {
 
 export async function provisionVocaloidBots(
   bots: BotController | undefined,
-  options: { overwriteSouls?: boolean } = {}
+  options: { overwriteSouls?: boolean; allowedNames?: ReadonlySet<string> } = {}
 ): Promise<VocaloidProvisionResult> {
   const result: VocaloidProvisionResult = { created: [], updated: [], skipped: [], errors: [] }
   if (!bots) {
@@ -100,8 +101,13 @@ export async function provisionVocaloidBots(
   const installedAgents = new Set(installedList)
   const boardState = await orchestrationBoardStore.getState().catch(() => null)
   const rosterById = new Map((boardState?.vocaloidRoster ?? []).map((slot) => [slot.id, slot]))
+  const allowedNames = options.allowedNames ?? enabledVocaloidPresetNameSet(boardState?.botConfig)
   for (const spec of VOCALOID_BOT_SPECS) {
     const key = spec.name.trim().toLowerCase()
+    if (!allowedNames.has(key)) {
+      result.skipped.push(spec.name)
+      continue
+    }
     const existing = existingByName.get(key)
     const rosterSlot = rosterById.get(spec.rosterId)
     const target = resolveVocaloidSpecTarget(spec, installedAgents, rosterSlot?.defaultEngine)

@@ -17,7 +17,25 @@ export const orchestrationBoardApi = {
     ipcRenderer.invoke('orchestrationBoard:inspectWorktree', worktreePath),
   deriveRequirementSeed: (rawContext) =>
     ipcRenderer.invoke('orchestrationBoard:deriveRequirementSeed', rawContext),
+  assembleSubtask: (input) => ipcRenderer.invoke('orchestrationBoard:assembleSubtask', input),
+  tetoDistill: (input) => ipcRenderer.invoke('orchestrationBoard:tetoDistill', input),
+  tetoCompressMerge: (input) => ipcRenderer.invoke('orchestrationBoard:tetoCompressMerge', input),
   suggestStaging: (input) => ipcRenderer.invoke('orchestrationBoard:suggestStaging', input),
+  dispatchToMiku: (input) => ipcRenderer.invoke('orchestrationBoard:dispatchToMiku', input),
+  listBots: () => ipcRenderer.invoke('orchestrationBoard:listBots'),
+  dispatchToBot: (input) => ipcRenderer.invoke('orchestrationBoard:dispatchToBot', input),
+  setVocaloidPresetEnabled: (enabled) =>
+    ipcRenderer.invoke('orchestrationBoard:setVocaloidPresetEnabled', enabled),
+  setVocaloidPresetHidden: (hidden) =>
+    ipcRenderer.invoke('orchestrationBoard:setVocaloidPresetHidden', hidden),
+  setVocaloidExpansionBots: (enabledExpansionBotIds) =>
+    ipcRenderer.invoke('orchestrationBoard:setVocaloidExpansionBots', enabledExpansionBotIds),
+  removeVocaloidPresetBots: (deleteFolder) =>
+    ipcRenderer.invoke('orchestrationBoard:removeVocaloidPresetBots', deleteFolder),
+  setBotCapabilities: (input) => ipcRenderer.invoke('orchestrationBoard:setBotCapabilities', input),
+  sendToSession: (input) => ipcRenderer.invoke('orchestrationBoard:sendToSession', input),
+  readSessionLastReply: (sessionId) =>
+    ipcRenderer.invoke('orchestrationBoard:readSessionLastReply', sessionId),
   writeHandoff: (input) => ipcRenderer.invoke('orchestrationBoard:writeHandoff', input),
   runProbe: (waitId) => ipcRenderer.invoke('orchestrationBoard:runProbe', waitId),
   wakeWait: (waitId) => ipcRenderer.invoke('orchestrationBoard:wakeWait', waitId),
@@ -39,6 +57,16 @@ export const orchestrationBoardApi = {
   getMemoryJobStatus: () => ipcRenderer.invoke('orchestrationBoard:getMemoryJobStatus'),
   applyMemoryProfile: (input) => ipcRenderer.invoke('orchestrationBoard:applyMemoryProfile', input),
   runAutoDream: (force) => ipcRenderer.invoke('orchestrationBoard:runAutoDream', force),
+  inspectRequirementLifecycle: (requirementId) =>
+    ipcRenderer.invoke('orchestrationBoard:inspectRequirementLifecycle', requirementId),
+  archiveOrDeleteRequirement: (input) =>
+    ipcRenderer.invoke('orchestrationBoard:archiveOrDeleteRequirement', input),
+  reopenArchivedRequirement: (archiveId) =>
+    ipcRenderer.invoke('orchestrationBoard:reopenArchivedRequirement', archiveId),
+  mergeRequirementsWorkspace: (input) =>
+    ipcRenderer.invoke('orchestrationBoard:mergeRequirementsWorkspace', input),
+  runMergeAdvisorScan: (force) =>
+    ipcRenderer.invoke('orchestrationBoard:runMergeAdvisorScan', force),
   onStateChanged: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, state: OrchestrationBoardState) =>
       callback(state)
@@ -72,5 +100,11 @@ export const orchestrationBoardApi = {
     ) => callback(payload)
     ipcRenderer.on('orchestrationBoard:memoryJobChanged', listener)
     return () => ipcRenderer.removeListener('orchestrationBoard:memoryJobChanged', listener)
+  },
+  onLaunchSubtaskRequested: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: { subtaskId: string }) =>
+      callback(payload)
+    ipcRenderer.on('orchestrationBoard:launchSubtask', listener)
+    return () => ipcRenderer.removeListener('orchestrationBoard:launchSubtask', listener)
   }
 } satisfies PreloadApi['orchestrationBoard']

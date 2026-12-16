@@ -32,6 +32,7 @@ import { useIsQuickCommandEditorOpen } from '../tab-bar/quick-commands/quick-com
 import { captureWorkspaceEmptiedReaction } from '../../lib/workspace/tabs/close/workspace-emptied-reaction'
 import { isFocusKeepingPress } from '@/lib/overlay-interaction/focus-keeping-press'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
+import { useHiddenChatTabIds } from '@/lib/agent-session/hidden-chat-tab-views'
 
 const EMPTY_GROUPS: readonly TabGroup[] = []
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
@@ -149,6 +150,20 @@ export default function TabGroupPanel({
     activeTabIsStructured,
     showsSplitLanding
   } = useAppStore((state) => selectBodyState(state, worktreeId, groupId))
+  const hiddenChatTabIds = useHiddenChatTabIds()
+  const activeTabHidden = Boolean(
+    activeTabId && activeTabContentType === 'agent-session' && hiddenChatTabIds.has(activeTabId)
+  )
+  const hasHiddenGroupChats = useAppStore((state) =>
+    (state.unifiedTabsByWorktree[worktreeId] ?? []).some(
+      (tab) =>
+        tab.groupId === groupId &&
+        tab.contentType === 'agent-session' &&
+        hiddenChatTabIds.has(tab.id)
+    )
+  )
+  const showsHiddenChatPlaceholder =
+    isVisible && !showsSplitLanding && (!activeTabId || activeTabHidden) && hasHiddenGroupChats
   // Keep the strip mounted only while visible or while its quick-command dialog is open.
   const quickCommandEditorOpen = useIsQuickCommandEditorOpen(worktreeId)
   // A bot's page chrome sits in the top-right strip, the one that spacing flag marks, so splits show it once.
@@ -301,6 +316,12 @@ export default function TabGroupPanel({
             autoFocus={isFocused}
             onClosePane={hasSplitGroups ? closeGroup : undefined}
           />
+        ) : null}
+        {showsHiddenChatPlaceholder ? (
+          <div className="flex h-full flex-col items-center justify-center gap-1.5 px-6 text-center text-xs text-muted-foreground">
+            <p className="font-medium text-foreground/80">当前对话窗口已收起</p>
+            <p>会话仍在左侧工作区列表中保留，点击左侧会话项即可随时重新打开</p>
+          </div>
         ) : null}
       </div>
     </div>

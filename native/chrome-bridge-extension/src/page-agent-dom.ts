@@ -206,17 +206,44 @@ export function collectDomElements(
   }
 }
 
-export function matchText(actual: string, expected: string, exact?: boolean): boolean {
-  if (exact) {
-    return actual.trim() === expected.trim()
+export type SerializedTextMatcher = string | { regex: string; flags?: string }
+
+export function matchText(actual: unknown, expected: unknown, exact?: boolean): boolean {
+  const actualStr = typeof actual === 'string' ? actual : String(actual ?? '')
+  if (expected == null) {
+    return false
   }
-  return actual.toLowerCase().includes(expected.toLowerCase())
+  if (expected instanceof RegExp) {
+    const flags = expected.flags.replace(/[gy]/g, '')
+    return new RegExp(expected.source, flags).test(actualStr)
+  }
+  if (typeof expected === 'object' && typeof (expected as { regex?: unknown }).regex === 'string') {
+    const rawFlags = (expected as { flags?: unknown }).flags
+    const flags = typeof rawFlags === 'string' ? rawFlags.replace(/[gy]/g, '') : ''
+    try {
+      return new RegExp((expected as { regex: string }).regex, flags).test(actualStr)
+    } catch {
+      return false
+    }
+  }
+  if (
+    typeof expected !== 'string' &&
+    typeof expected !== 'number' &&
+    typeof expected !== 'boolean'
+  ) {
+    return false
+  }
+  const expectedStr = String(expected)
+  if (exact) {
+    return actualStr.trim() === expectedStr.trim()
+  }
+  return actualStr.toLowerCase().includes(expectedStr.toLowerCase())
 }
 
 export type LocatorQuery = {
   kind: 'css' | 'role' | 'text' | 'label' | 'placeholder'
-  value: string
-  name?: string
+  value: SerializedTextMatcher
+  name?: SerializedTextMatcher
   exact?: boolean
   nth?: number
   frameSelector?: string
@@ -233,6 +260,9 @@ export function queryMatchingElements(query: LocatorQuery): Element[] {
     }
   }
   if (query.kind === 'css') {
+    if (typeof query.value !== 'string' || !query.value.trim()) {
+      return []
+    }
     const raw = [...targetDoc.querySelectorAll(query.value)]
     const vis = raw.filter(isElementVisible)
     return vis.length > 0 ? vis : raw
@@ -240,15 +270,16 @@ export function queryMatchingElements(query: LocatorQuery): Element[] {
   const all: { el: Element; depth: number }[] = []
   collectDomElements(targetDoc, all, 0)
   const matches: Element[] = []
+  const targetRole = typeof query.value === 'string' ? query.value.toLowerCase() : ''
   for (const { el } of all) {
     if (!isElementVisible(el)) {
       continue
     }
     if (query.kind === 'role') {
-      if (inferElementRole(el) !== query.value.toLowerCase()) {
+      if (!targetRole || inferElementRole(el) !== targetRole) {
         continue
       }
-      if (query.name && !matchText(getAccessibleName(el), query.name, query.exact)) {
+      if (query.name !== undefined && !matchText(getAccessibleName(el), query.name, query.exact)) {
         continue
       }
       matches.push(el)

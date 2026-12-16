@@ -1,15 +1,19 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { shortcutPlatform } from '@/app-shell/chrome/app-window-chrome'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { useAppStore } from '@/store/index'
-import type { SubtaskItem } from '../../../../shared/orchestration-board/orchestration-board-types'
-import { ArchiveVaultDialog } from './ArchiveVaultDialog'
-import { ExternalWaitDialog } from './ExternalWaitDialog'
-import { FeishuSettingsDialog } from './FeishuSettingsDialog'
+import { bindRelayActions, publishBoardRelays } from '@/lib/agent-session/board-relay-bridge'
+import { projectSessionRelays } from '../../../../shared/orchestration-board/orchestration-relay-projection'
+import { dispatchInboxInputByConfig } from './orchestration-board-bot-dispatch'
+import type {
+  RequirementItem,
+  SubtaskItem
+} from '../../../../shared/orchestration-board/orchestration-board-types'
 import { GlobalInboxDock } from './GlobalInboxDock'
 import { OrchestrationBoardFloatingTrigger } from './OrchestrationBoardFloatingTrigger'
+import { OrchestrationBoardSecondaryDialogs } from './OrchestrationBoardSecondaryDialogs'
 import { buildBoardDragConfirmHandlers } from './orchestration-board-confirm-handlers'
 import {
   handleOrchestrationGlobalShortcut,
@@ -28,18 +32,27 @@ export function OrchestrationBoardRootHost(): React.JSX.Element {
   const [inboxOpen, setInboxOpen] = useState(false)
   const [topSurface, setTopSurface] = useState<'board' | 'inbox'>('board')
   const [maximized, setMaximized] = useState(false)
+  const [selectedBigTaskId, setSelectedBigTaskId] = useState<string | null>(null)
   const [selectedSubtaskId, setSelectedSubtaskId] = useState<string | null>(null)
   const [confirmReq, setConfirmReq] = useState<RichConfirmRequest | null>(null)
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [waitsOpen, setWaitsOpen] = useState(false)
+  const [mergeAdvisorOpen, setMergeAdvisorOpen] = useState(false)
   const [bindingWaitSubtask, setBindingWaitSubtask] = useState<SubtaskItem | null>(null)
+  const [managingRequirement, setManagingRequirement] = useState<RequirementItem | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const overlayStateRef = useRef({ boardOpen, inboxOpen, topSurface })
-  overlayStateRef.current = { boardOpen, inboxOpen, topSurface }
+  const overlayStateRef = useRef({ boardOpen, inboxOpen, topSurface, selectedBigTaskId })
+  useLayoutEffect(() => {
+    overlayStateRef.current = { boardOpen, inboxOpen, topSurface, selectedBigTaskId }
+  }, [boardOpen, inboxOpen, topSurface, selectedBigTaskId])
   const notifiedMemoryJobRef = useRef<string | null>(null)
 
   const ctrl = useOrchestrationBoardController({
-    onMinimizeBoard: () => setBoardOpen(false)
+    onMinimizeBoard: () => {
+      setSelectedSubtaskId(null)
+      setBoardOpen(false)
+      setInboxOpen(false)
+    }
   })
 
   useEffect(() => {
@@ -68,6 +81,10 @@ export function OrchestrationBoardRootHost(): React.JSX.Element {
       }
       if (cur.inboxOpen && (!cur.boardOpen || cur.topSurface === 'inbox')) {
         setInboxOpen(false)
+        return true
+      }
+      if (cur.boardOpen && cur.selectedBigTaskId) {
+        setSelectedBigTaskId(null)
         return true
       }
       if (cur.boardOpen) {
@@ -125,6 +142,35 @@ export function OrchestrationBoardRootHost(): React.JSX.Element {
   }, [])
 
   const dragHandlers = buildBoardDragConfirmHandlers(ctrl, setConfirmReq)
+  useLayoutEffect(() => {
+    publishBoardRelays(projectSessionRelays(ctrl.state))
+  }, [ctrl.state])
+  useLayoutEffect(() => () => publishBoardRelays(new Map()), [])
+  useLayoutEffect(
+    () =>
+      bindRelayActions((action) => {
+        const sub = ctrl.getState().subtasks.find((item) => item.id === action.taskId)
+        if (
+          !sub ||
+          sub.status === 'done' ||
+          (action.type === 'urgent' &&
+            (action.instructionId
+              ? !sub.pendingInstructions?.some((entry) => entry.id === action.instructionId)
+              : sub.status !== 'waiting'))
+        ) {
+          toast.info('这条接力已变更，请重新查看队列')
+          return
+        }
+        if (action.type === 'add') {
+          dragHandlers.requestQueueAfterSubtask(sub)
+        } else if (action.type === 'urgent_native') {
+          dragHandlers.requestUrgentNativeMessage(sub, action)
+        } else {
+          dragHandlers.requestUrgentSubtask(sub, action.instructionId)
+        }
+      }),
+    [ctrl, dragHandlers]
+  )
   const selectedSubtask = ctrl.state.subtasks.find((s) => s.id === selectedSubtaskId) ?? null
   const selectedBigTask = selectedSubtask
     ? ctrl.state.bigTasks.find((b) => b.id === selectedSubtask.bigTaskId)
@@ -132,29 +178,46 @@ export function OrchestrationBoardRootHost(): React.JSX.Element {
   const selectedWait = selectedSubtask
     ? ctrl.state.externalWaits.find((w) => w.subtaskId === selectedSubtask.id)
     : undefined
+  const startSubtaskOnIdleOrUrgent = async (subtask: SubtaskItem, extraNote?: string) => {
+    const res = await ctrl.moveSubtaskStatus(subtask.id, 'running', extraNote)
+    if (res.needsUrgentFallback) {
+      dragHandlers.requestUrgentSubtask(subtask)
+    }
+  }
   const attentionCount =
     ctrl.state.subtasks.filter((sub) => sub.status === 'awaiting_reply' || sub.status === 'blocked')
       .length + ctrl.state.stagingCards.filter((card) => card.requirementId === null).length
 
   return (
     <>
-      <OrchestrationBoardFloatingTrigger
-        open={boardOpen}
-        attentionCount={attentionCount}
-        onToggle={() => setBoardOpen((prev) => !prev)}
-      />
+      {ctrl.state.floatingTriggersEnabled !== false ? (
+        <OrchestrationBoardFloatingTrigger
+          open={boardOpen}
+          attentionCount={attentionCount}
+          onToggle={() => setBoardOpen((prev) => !prev)}
+        />
+      ) : null}
 
       <OrchestrationWorkbenchPanel
         open={boardOpen}
         state={ctrl.state}
         activeRequirement={ctrl.activeRequirement}
+        selectedBigTaskId={selectedBigTaskId}
         unlinkedCards={ctrl.unlinkedCards}
         maximized={maximized}
         elevated={topSurface === 'board'}
         onFocusSurface={() => setTopSurface('board')}
         onToggleMaximized={() => setMaximized((prev) => !prev)}
         onClose={() => setBoardOpen(false)}
-        onViewModeChange={(viewMode) => void ctrl.mutate((prev) => ({ ...prev, viewMode }))}
+        onViewModeChange={(viewMode) => {
+          if (viewMode === 'focus') {
+            setSelectedBigTaskId(null)
+          }
+          void ctrl.mutate((prev) => ({ ...prev, viewMode }))
+        }}
+        onAutoAdvanceQueueChange={(autoAdvanceQueue) =>
+          void ctrl.mutate((prev) => ({ ...prev, autoAdvanceQueue }))
+        }
         onSelectRequirement={(activeRequirementId) =>
           void ctrl.mutate((prev) => ({
             ...prev,
@@ -166,39 +229,39 @@ export function OrchestrationBoardRootHost(): React.JSX.Element {
         }
         onCreateRequirement={ctrl.createRequirement}
         onRenameRequirement={ctrl.renameRequirement}
+        onManageRequirement={setManagingRequirement}
         onCreateBigTask={(reqId, title) => ctrl.createBigTask(reqId, title)}
-        onRenameBigTask={(bigTaskId, title) =>
-          void ctrl.mutate((prev) => ({
-            ...prev,
-            bigTasks: prev.bigTasks.map((bt) =>
-              bt.id === bigTaskId ? { ...bt, title, updatedAt: Date.now() } : bt
-            )
-          }))
-        }
+        onSelectBigTask={setSelectedBigTaskId}
+        onUpdateBigTaskDetails={ctrl.updateBigTaskDetails}
         onQuickAddSubtask={dragHandlers.requestQuickAddSubtask}
         onSelectSubtask={(sub) => setSelectedSubtaskId(sub.id)}
         onOpenSession={ctrl.openSubtaskSession}
+        activities={ctrl.activities}
         onCompleteSubtask={(id) => ctrl.completeSubtask(id)}
+        onStartSubtask={(sub) => void startSubtaskOnIdleOrUrgent(sub)}
         onTriggerUrgent={dragHandlers.requestUrgentSubtask}
+        onQueueAfterSubtask={dragHandlers.requestQueueAfterSubtask}
         onMoveSubtaskToColumn={(subtaskId, bigTaskId, status) => {
           const found = ctrl.state.subtasks.find((s) => s.id === subtaskId)
           if (!found) {
             return
           }
-          if (found.status === 'waiting' && status === 'running') {
-            dragHandlers.requestUrgentSubtask(found)
-            return
-          }
           if (found.bigTaskId !== bigTaskId) {
-            void ctrl.mutate((prev) => ({
-              ...prev,
-              subtasks: prev.subtasks.map((s) =>
-                s.id === subtaskId ? { ...s, bigTaskId, status, updatedAt: Date.now() } : s
-              )
-            }))
+            void ctrl.moveSubtaskAcrossBigTask(subtaskId, bigTaskId, status).then((res) => {
+              if (res.needsUrgentFallback) {
+                const moved = ctrl.state.subtasks.find((s) => s.id === subtaskId)
+                if (moved) {
+                  dragHandlers.requestUrgentSubtask(moved)
+                }
+              }
+            })
             return
           }
-          void ctrl.moveSubtaskStatus(subtaskId, status)
+          void ctrl.moveSubtaskStatus(subtaskId, status).then((res) => {
+            if (res.needsUrgentFallback) {
+              dragHandlers.requestUrgentSubtask(found)
+            }
+          })
         }}
         onDropBigTask={dragHandlers.handleDropBigTask}
         onDropSubtaskOnBigTask={dragHandlers.handleDropSubtaskOnBigTask}
@@ -206,13 +269,8 @@ export function OrchestrationBoardRootHost(): React.JSX.Element {
         onDropStagingOnBigTask={dragHandlers.handleDropStagingOnBigTask}
         onDropStagingOnSubtask={dragHandlers.handleDropStagingOnSubtask}
         onDropSubtaskOnTrash={dragHandlers.handleDropSubtaskOnTrash}
-        onAdoptUnlinkedCard={async (card, bigTaskId) => {
-          await ctrl.intakeIntoBigTask({
-            bigTaskId,
-            title: (card.conversationName || card.task || '活跃会话').slice(0, 26),
-            notes: `收编自 Orca 会话 (${card.repoName} / ${card.worktreeName})`
-          })
-        }}
+        onAdoptUnlinkedCard={ctrl.adoptUnlinkedCard}
+        onOpenMergeSuggestions={() => setMergeAdvisorOpen(true)}
         onOpenWaits={() => {
           setBindingWaitSubtask(null)
           setWaitsOpen(true)
@@ -221,7 +279,6 @@ export function OrchestrationBoardRootHost(): React.JSX.Element {
         onOpenSettings={() => setSettingsOpen(true)}
         onToggleInbox={() => setInboxOpen((prev) => !prev)}
       />
-
       <GlobalInboxDock
         open={inboxOpen}
         boardOpen={boardOpen}
@@ -235,46 +292,56 @@ export function OrchestrationBoardRootHost(): React.JSX.Element {
         }}
         state={ctrl.state}
         onAddCard={ctrl.addStagingCard}
-        onDispatchTextToMiku={async ({ text, attachments }) => {
-          const activeBt =
-            ctrl.state.bigTasks.find((b) => b.requirementId === ctrl.activeRequirement?.id) ??
-            ctrl.state.bigTasks[0]
-          if (!activeBt) {
-            await ctrl.createRequirement({ rawContext: text })
-            return
-          }
-          await ctrl.intakeIntoBigTask({
-            bigTaskId: activeBt.id,
-            title: (text.split('\n')[0] || 'Miku 派发任务').slice(0, 26),
-            notes: text,
-            attachments
-          })
-        }}
+        onDispatchTextToMiku={(payload) =>
+          dispatchInboxInputByConfig(ctrl.state, payload, ctrl.dispatchToMiku)
+        }
         onAssignCard={async (cardId, requirementId) => {
           await ctrl.mutate((prev) => ({
             ...prev,
             stagingCards: prev.stagingCards.map((c) =>
-              c.id === cardId ? { ...c, requirementId } : c
+              c.id === cardId
+                ? {
+                    ...c,
+                    requirementId,
+                    classifying: requirementId === null && !c.suggestion ? true : c.classifying
+                  }
+                : c
             )
           }))
+        }}
+        onReclassifyCard={async (cardId) => {
+          await ctrl.mutate((prev) => ({
+            ...prev,
+            stagingCards: prev.stagingCards.map((c) =>
+              c.id === cardId ? { ...c, suggestion: null, classifying: true } : c
+            )
+          }))
+        }}
+        onDispatchCard={async (card, requirementId) => {
+          await ctrl.dispatchToMiku({
+            title: card.title,
+            text: card.body,
+            attachments: card.attachments,
+            source: card.source,
+            feishuOrigin: card.feishuOrigin,
+            stagingCardId: card.id,
+            preferredRequirementId: requirementId ?? card.requirementId
+          })
         }}
         onAcceptAllRecognized={ctrl.acceptAllRecognized}
         onDropCardOnMiku={dragHandlers.handleDropCardOnMiku}
         onDropCardOnCard={dragHandlers.handleMergeStagingCards}
         onCreateReqFromCard={async (card) => {
-          await ctrl.createRequirement({ rawContext: `${card.title}\n${card.body}` })
-          await ctrl.mutate((prev) => ({
-            ...prev,
-            stagingCards: prev.stagingCards.filter((c) => c.id !== card.id)
-          }))
+          await ctrl.createRequirement({
+            rawContext: `${card.title}\n${card.body}`,
+            stagingCard: card
+          })
         }}
         onDeleteCard={ctrl.deleteStagingCard}
         onToggleOutsideCapture={async (enabled) => {
-          const next = await window.api.orchestrationBoard.setOutsideCapture(enabled)
-          await ctrl.commit(next)
+          await window.api.orchestrationBoard.setOutsideCapture(enabled)
         }}
       />
-
       <SubtaskInspectorDialog
         subtask={selectedSubtask}
         bigTaskTitle={selectedBigTask?.title ?? '大任务'}
@@ -284,6 +351,7 @@ export function OrchestrationBoardRootHost(): React.JSX.Element {
         onClose={() => setSelectedSubtaskId(null)}
         onSave={ctrl.updateSubtaskDetails}
         onOpenSession={ctrl.openSubtaskSession}
+        onStartSubtask={startSubtaskOnIdleOrUrgent}
         onComplete={(id) => ctrl.completeSubtask(id)}
         onRequestUrgent={dragHandlers.requestUrgentSubtask}
         onBindExternalWait={(sub) => {
@@ -298,65 +366,35 @@ export function OrchestrationBoardRootHost(): React.JSX.Element {
             origin: sub.feishuOrigin,
             text
           })
-          if (res.ok) {
-            toast.success('已直接回复至飞书原话题')
-          } else {
-            toast.error(res.error || '回复飞书话题失败')
+          if (!res.ok) {
+            throw new Error('飞书回执未送达')
           }
+          toast.success('已回复飞书原消息')
         }}
       />
-
       <RichConfirmDialog
         request={confirmReq}
         catalog={ctrl.state.agentCatalog}
         agentPreferences={ctrl.state.agentPreferences}
         onClose={() => setConfirmReq(null)}
       />
-
-      <ArchiveVaultDialog
-        open={archiveOpen}
-        entries={ctrl.state.archive}
-        onClose={() => setArchiveOpen(false)}
-        onRestore={async (id) => {
-          await ctrl.restoreArchive(id)
-          toast.success('已从快照无损还原')
-        }}
-      />
-
-      <ExternalWaitDialog
-        open={waitsOpen}
-        waits={ctrl.state.externalWaits}
-        scripts={ctrl.state.probeScripts}
-        bindingSubtask={bindingWaitSubtask}
-        onClose={() => {
+      <OrchestrationBoardSecondaryDialogs
+        ctrl={ctrl}
+        archiveOpen={archiveOpen}
+        onCloseArchive={() => setArchiveOpen(false)}
+        managingRequirement={managingRequirement}
+        onCloseManagingRequirement={() => setManagingRequirement(null)}
+        waitsOpen={waitsOpen}
+        bindingWaitSubtask={bindingWaitSubtask}
+        onCloseWaits={() => {
           setWaitsOpen(false)
           setBindingWaitSubtask(null)
         }}
-        onBindWait={async ({ subtask, title, scriptId, customCommand }) => {
-          await ctrl.bindExternalWait({ subtask, title, scriptId, customCommand })
-          setBindingWaitSubtask(null)
-        }}
-        onRunProbe={async (waitId) => {
-          const next = await window.api.orchestrationBoard.runProbe(waitId)
-          await ctrl.commit(next)
-          toast.info('已执行 0-Token 探针检测')
-        }}
-        onWakeWait={async (waitId) => {
-          const next = await window.api.orchestrationBoard.wakeWait(waitId)
-          await ctrl.commit(next)
-          toast.success('已唤醒关联小任务')
-        }}
-        onAddScript={async (script) => {
-          await ctrl.addProbeScript(script)
-          toast.success('已沉淀至 0-Token 脚本库')
-        }}
-      />
-
-      <FeishuSettingsDialog
-        open={settingsOpen}
-        state={ctrl.state}
-        onClose={() => setSettingsOpen(false)}
-        onCommitState={ctrl.commit}
+        onClearBindingWait={() => setBindingWaitSubtask(null)}
+        settingsOpen={settingsOpen}
+        onCloseSettings={() => setSettingsOpen(false)}
+        mergeAdvisorOpen={mergeAdvisorOpen}
+        onCloseMergeAdvisor={() => setMergeAdvisorOpen(false)}
       />
     </>
   )

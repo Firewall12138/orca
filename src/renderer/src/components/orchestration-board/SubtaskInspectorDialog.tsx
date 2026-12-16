@@ -1,4 +1,4 @@
-import { Check, Clock, Copy, ExternalLink, MessageSquareReply, Zap } from 'lucide-react'
+import { Check, Clock, ExternalLink, MessageSquareReply, Play, Send, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -14,6 +14,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { cn } from '@/lib/class-names'
 import type {
   AgentCatalogItem,
   AgentVisibilityPreferences,
@@ -22,6 +23,8 @@ import type {
   SubtaskItem
 } from '../../../../shared/orchestration-board/orchestration-board-types'
 import { EngineTriplePicker } from './EngineTriplePicker'
+import { SubtaskInspectorMetaSections } from './SubtaskInspectorMetaSections'
+import { formatBoardTimestamp, statusDotClass, statusLabel } from './orchestration-board-display'
 
 type SubtaskInspectorDialogProps = {
   subtask: SubtaskItem | null
@@ -35,6 +38,7 @@ type SubtaskInspectorDialogProps = {
     patch: { title?: string; notes?: string; engine?: EngineSelection; handoffNote?: string }
   ) => Promise<void>
   onOpenSession: (subtask: SubtaskItem) => void
+  onStartSubtask?: (subtask: SubtaskItem, extraNote?: string) => Promise<void>
   onComplete: (subtaskId: string) => Promise<void>
   onRequestUrgent: (subtask: SubtaskItem) => void
   onBindExternalWait: (subtask: SubtaskItem) => void
@@ -50,6 +54,7 @@ function SubtaskInspectorDialogBody({
   onClose,
   onSave,
   onOpenSession,
+  onStartSubtask,
   onComplete,
   onRequestUrgent,
   onBindExternalWait,
@@ -59,48 +64,73 @@ function SubtaskInspectorDialogBody({
   const [notes, setNotes] = useState(() => subtask.notes)
   const [engine, setEngine] = useState<EngineSelection>(() => subtask.engine)
   const [handoffNote, setHandoffNote] = useState('')
+  const [feishuReplyOpen, setFeishuReplyOpen] = useState(false)
+  const [feishuReplyText, setFeishuReplyText] = useState(
+    () => subtask.replyDraft?.trim() || `#${subtask.seq} ${subtask.title} `
+  )
+  const [sendingFeishu, setSendingFeishu] = useState(false)
   const [saving, setSaving] = useState(false)
 
   const crossAgentChange = engine.agent !== subtask.engine.agent && subtask.status !== 'waiting'
-  const replyText =
-    subtask.replyDraft?.trim() ||
-    `#${subtask.seq} ${title.trim() || subtask.title}${notes.trim() ? `\n结论：${notes.trim().slice(0, 240)}` : ' 已处理完成。'}`
 
   const handleSave = async () => {
     setSaving(true)
     try {
       await onSave(subtask.id, { title, notes, engine, handoffNote })
       onClose()
-    } finally {
-      setSaving(false)
+    } catch {
+      toast.error('任务保存失败，已保留编辑内容')
     }
+    setSaving(false)
+  }
+
+  const handleSendFeishuReply = async () => {
+    const text = feishuReplyText.trim()
+    if (!text || !onReplyFeishu || sendingFeishu) {
+      return
+    }
+    setSendingFeishu(true)
+    try {
+      await onReplyFeishu(subtask, text)
+      setFeishuReplyOpen(false)
+    } catch {
+      toast.error('回执未确认送达，已保留草稿')
+    }
+    setSendingFeishu(false)
   }
 
   return (
     <Dialog open={Boolean(subtask)} onOpenChange={(open) => (!open ? onClose() : undefined)}>
-      <DialogContent className="sm:max-w-[580px]">
+      <DialogContent className="flex max-h-[86vh] w-[min(92vw,720px)] max-w-[min(92vw,720px)] flex-col sm:max-w-[min(92vw,720px)]">
         <DialogHeader>
           <DialogTitle>
-            <span className="flex items-center gap-2 pr-7">
+            <span className="flex flex-wrap items-center gap-2 pr-7">
               <span className="font-mono text-xs text-muted-foreground">#{subtask.seq}</span>
               <span>任务详情</span>
+              <Badge variant="compactOutline">
+                <span className={cn('size-1.5 rounded-full', statusDotClass(subtask.status))} />
+                {statusLabel(subtask.status)}
+              </Badge>
+              {subtask.ephemeral ? <Badge variant="compactSubtle">临时问答</Badge> : null}
               <Badge variant="compactMuted" className="ml-auto">
                 {bigTaskTitle}
               </Badge>
             </span>
           </DialogTitle>
           <DialogDescription>
-            修改标题、执行引擎或备注；拖拽卡片即可流转状态或合流任务。
+            创建 {formatBoardTimestamp(subtask.createdAt)} · 更新{' '}
+            {formatBoardTimestamp(subtask.updatedAt)}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="scrollbar-sleek flex max-h-[60vh] flex-col gap-3.5 overflow-y-auto pr-1">
+        <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pr-1">
           <div className="flex flex-col gap-1.5">
             <Label variant="settings">任务标题</Label>
-            <Input
+            <Textarea
               value={title}
-              density="compact"
-              onChange={(event) => setTitle(event.target.value)}
+              rows={1}
+              className="min-h-[38px] resize-y"
+              onChange={(event) => setTitle(event.target.value.replace(/\r?\n/g, ' '))}
             />
           </div>
 
@@ -133,7 +163,8 @@ function SubtaskInspectorDialogBody({
             <Label variant="settings">上下文与备注</Label>
             <Textarea
               value={notes}
-              rows={3}
+              rows={6}
+              className="min-h-[120px] resize-y"
               placeholder="记录排查线索、约束或验收要点..."
               onChange={(event) => setNotes(event.target.value)}
             />
@@ -143,6 +174,30 @@ function SubtaskInspectorDialogBody({
             <div className="flex flex-col gap-1 rounded-md border border-question-card-border bg-muted/30 p-2.5">
               <span className="text-2xs font-medium text-agent-question-text">待你确认的问题</span>
               <p className="text-xs text-foreground">{subtask.question.prompt}</p>
+              {subtask.question.options && subtask.question.options.length > 0 ? (
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {subtask.question.options.map((option) => (
+                    <Button
+                      key={option}
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={() => {
+                        const decisionLine = `已确认方案：${option}`
+                        if (onStartSubtask) {
+                          void onStartSubtask(subtask, decisionLine).then(onClose)
+                          return
+                        }
+                        setNotes((prev) =>
+                          prev.trim() ? `${prev.trim()}\n${decisionLine}` : decisionLine
+                        )
+                      }}
+                    >
+                      {option}
+                    </Button>
+                  ))}
+                </div>
+              ) : null}
               {subtask.question.dryRunPreview ? (
                 <pre className="mt-1 overflow-x-auto rounded bg-background p-2 font-mono text-3xs text-muted-foreground">
                   {subtask.question.dryRunPreview}
@@ -151,125 +206,131 @@ function SubtaskInspectorDialogBody({
             </div>
           ) : null}
 
-          {subtask.diffStat ? (
-            <div className="flex flex-col gap-1 rounded-md border border-border bg-muted/30 p-2.5">
-              <span className="text-2xs font-medium text-muted-foreground">代码改动速览</span>
-              <pre className="overflow-x-auto font-mono text-3xs text-foreground">
-                {subtask.diffStat}
-              </pre>
-            </div>
-          ) : null}
-
-          {subtask.runs.length > 0 ? (
-            <div className="flex flex-col gap-1.5">
-              <Label variant="settings">执行记录 ({subtask.runs.length})</Label>
-              <div className="flex flex-col gap-1">
-                {subtask.runs.map((run, idx) => (
-                  <div
-                    key={run.id}
-                    className="flex items-center justify-between gap-2 rounded-md border border-border/70 bg-muted/20 px-2.5 py-1.5 text-2xs"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <span className="font-mono text-muted-foreground">Run #{idx + 1}</span>
-                      <span className="ml-2 text-foreground">{run.summary}</span>
-                    </div>
-                    <span className="shrink-0 font-mono text-3xs text-muted-foreground">
-                      {run.engine.agent} · {run.engine.model || '默认'}
-                      {run.engine.effort ? ` (${run.engine.effort})` : ''}
-                      {run.engine.contextSize === 'max' ? ' · Max' : ''}
-                    </span>
-                  </div>
-                ))}
+          <SubtaskInspectorMetaSections subtask={subtask} onOpenSession={onOpenSession} />
+          {feishuReplyOpen && subtask.feishuOrigin && onReplyFeishu ? (
+            <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/25 p-2.5">
+              <Label variant="settings">回复到飞书原话题</Label>
+              <Textarea
+                value={feishuReplyText}
+                rows={3}
+                className="resize-y"
+                placeholder="输入要回复到飞书原话题的内容..."
+                onChange={(event) => setFeishuReplyText(event.target.value)}
+              />
+              <div className="flex justify-end gap-1.5">
+                <Button
+                  type="button"
+                  variant="ghost-muted"
+                  size="xs"
+                  onClick={() => setFeishuReplyOpen(false)}
+                >
+                  取消
+                </Button>
+                <Button
+                  type="button"
+                  variant="default"
+                  size="xs"
+                  disabled={!feishuReplyText.trim() || sendingFeishu}
+                  onClick={() => void handleSendFeishuReply()}
+                >
+                  <Send className="size-3" />
+                  {sendingFeishu ? '发送中...' : '发送回执'}
+                </Button>
               </div>
             </div>
           ) : null}
         </div>
 
         <DialogFooter variant="bar" className="sm:justify-between">
-          <div className="flex items-center gap-1.5">
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={() => onOpenSession(subtask)}
-            >
-              <ExternalLink className="size-3" />
-              打开对话
-            </Button>
-            {subtask.status !== 'done' ? (
+          <div className="flex w-full flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => onOpenSession(subtask)}
+              >
+                <ExternalLink className="size-3" />
+                打开对话
+              </Button>
+              {subtask.status !== 'running' &&
+              subtask.status !== 'done' &&
+              !subtask.blockedBySubtaskId &&
+              !subtask.externalWaitId &&
+              !(subtask.status === 'reviewing' && subtask.pendingInstructions?.length) &&
+              onStartSubtask ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="xs"
+                  onClick={() => void onStartSubtask(subtask).then(onClose)}
+                >
+                  <Play className="size-3" />
+                  启动执行
+                </Button>
+              ) : subtask.status !== 'done' ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => {
+                    onClose()
+                    onRequestUrgent(subtask)
+                  }}
+                >
+                  <Zap className="size-3" />
+                  加急
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 variant="outline"
                 size="xs"
                 onClick={() => {
                   onClose()
-                  onRequestUrgent(subtask)
+                  onBindExternalWait(subtask)
                 }}
               >
-                <Zap className="size-3" />
-                加急
+                <Clock className="size-3" />
+                {externalWait ? '查看等待' : '等外部'}
               </Button>
-            ) : null}
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={() => {
-                onClose()
-                onBindExternalWait(subtask)
-              }}
-            >
-              <Clock className="size-3" />
-              {externalWait ? '查看等待' : '等外部'}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={() => {
-                void navigator.clipboard.writeText(replyText)
-                toast.success('已复制对外回复文案')
-              }}
-            >
-              <Copy className="size-3" />
-              复制回复
-            </Button>
-            {subtask.feishuOrigin && onReplyFeishu ? (
+              {subtask.feishuOrigin && onReplyFeishu ? (
+                <Button
+                  type="button"
+                  variant={feishuReplyOpen ? 'secondary' : 'outline'}
+                  size="xs"
+                  onClick={() => setFeishuReplyOpen((prev) => !prev)}
+                >
+                  <MessageSquareReply className="size-3" />
+                  回飞书话题
+                </Button>
+              ) : null}
+            </div>
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
+              {subtask.status !== 'done' &&
+              (!subtask.pendingInstructions?.length || subtask.status === 'reviewing') ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="xs"
+                  onClick={() => {
+                    void onComplete(subtask.id).then(onClose)
+                  }}
+                >
+                  <Check className="size-3" />
+                  {subtask.pendingInstructions?.length ? '确认本轮并接力' : '确认完成'}
+                </Button>
+              ) : null}
               <Button
                 type="button"
-                variant="outline"
+                variant="default"
                 size="xs"
-                onClick={() => void onReplyFeishu(subtask, replyText)}
+                disabled={saving}
+                onClick={() => void handleSave()}
               >
-                <MessageSquareReply className="size-3" />
-                回飞书话题
+                保存
               </Button>
-            ) : null}
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            {subtask.status !== 'done' ? (
-              <Button
-                type="button"
-                variant="secondary"
-                size="xs"
-                onClick={() => {
-                  void onComplete(subtask.id).then(onClose)
-                }}
-              >
-                <Check className="size-3" />
-                确认完成
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              variant="default"
-              size="xs"
-              disabled={saving}
-              onClick={() => void handleSave()}
-            >
-              保存
-            </Button>
+            </div>
           </div>
         </DialogFooter>
       </DialogContent>

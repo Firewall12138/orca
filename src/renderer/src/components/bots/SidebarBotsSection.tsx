@@ -1,4 +1,5 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useBoardVisibleBots } from '@/components/orchestration-board/board-hidden-bots'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
 import {
@@ -65,7 +66,7 @@ export function SidebarBotsSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const hasRequests = useSharedBotRequests().length > 0
-  const bots = useBots()
+  const bots = useBoardVisibleBots(useBots())
   const savedCollapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
   const activeWorkspaceId = useAppStore((s) =>

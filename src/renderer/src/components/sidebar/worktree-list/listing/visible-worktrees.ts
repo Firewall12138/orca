@@ -24,6 +24,10 @@ import {
   withoutHiddenVmWorktrees
 } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import {
+  readBoardHiddenWorktreeIds,
+  withoutBoardHiddenWorktrees
+} from '@/components/orchestration-board/board-hidden-worktrees'
+import {
   computeRenderedSidebarWorktreeOrder,
   computeRenderedSidebarWorktrees
 } from './rendered-sidebar-worktree-order'
@@ -94,7 +98,10 @@ function computeUnmountedVisibleWorktrees(): Worktree[] {
       worktreeMatchesVisibleHost(worktree, visibleHostIds, repoMap, defaultHostId)
   )
   // The mounted lists hide a VM's checkout until its create finishes; digits must not reach it.
-  return withoutHiddenVmWorktrees(visible, readHiddenVmCheckouts())
+  return withoutBoardHiddenWorktrees(
+    withoutHiddenVmWorktrees(visible, readHiddenVmCheckouts()),
+    readBoardHiddenWorktreeIds()
+  )
 }
 
 export function getVisibleWorktreeIds(): string[] {

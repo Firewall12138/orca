@@ -7,6 +7,8 @@ import { RichInputAttachmentBar } from './RichInputAttachmentBar'
 type InboxCaptureBoxProps = {
   onSaveToStaging: (input: { text: string; attachments: RichAttachment[] }) => Promise<void> | void
   onDispatchToMiku: (input: { text: string; attachments: RichAttachment[] }) => Promise<void> | void
+  directLabel?: string
+  directTooltip?: string
   compact?: boolean
   autoFocus?: boolean
   captureWindowPaste?: boolean
@@ -16,6 +18,8 @@ type InboxCaptureBoxProps = {
 export function InboxCaptureBox({
   onSaveToStaging,
   onDispatchToMiku,
+  directLabel = '直交派单',
+  directTooltip,
   compact = false,
   autoFocus = false,
   captureWindowPaste = false
@@ -69,11 +73,12 @@ export function InboxCaptureBox({
           type="button"
           variant="default"
           size="xs"
+          title={directTooltip}
           disabled={!hasContent || submitting}
           onClick={() => void submit('miku')}
         >
           <Send className="size-3.5" />
-          直交 Miku
+          {directLabel}
         </Button>
       </div>
     </div>

@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, RotateCcw } from 'lucide-react'
+import { ChevronDown, ChevronRight, Loader2, RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -20,7 +20,8 @@ const KIND_LABELS: Record<ArchiveEntryKind, string> = {
   merged_subtask: '已合并小任务',
   absorbed_subtask: '已吸收记忆',
   deleted_subtask: '已删除任务',
-  deleted_staging: '已删除待办'
+  deleted_staging: '已删除待办',
+  archived_requirement: '已归档工作区'
 }
 
 type ArchiveVaultDialogProps = {
@@ -39,6 +40,7 @@ export function ArchiveVaultDialog({
 }: ArchiveVaultDialogProps): React.JSX.Element {
   const [filter, setFilter] = useState<'all' | ArchiveEntryKind>('all')
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [restoringId, setRestoringId] = useState<string | null>(null)
 
   const filtered = filter === 'all' ? entries : entries.filter((item) => item.kind === filter)
 
@@ -55,6 +57,7 @@ export function ArchiveVaultDialog({
         <Tabs value={filter} onValueChange={(val) => setFilter(val as typeof filter)}>
           <TabsList>
             <TabsTrigger value="all">全部 ({entries.length})</TabsTrigger>
+            <TabsTrigger value="archived_requirement">工作区</TabsTrigger>
             <TabsTrigger value="merged_big_task">合并大任务</TabsTrigger>
             <TabsTrigger value="merged_subtask">合并小任务</TabsTrigger>
             <TabsTrigger value="absorbed_subtask">吸收记忆</TabsTrigger>
@@ -102,10 +105,18 @@ export function ArchiveVaultDialog({
                       variant="outline"
                       size="xs"
                       className="shrink-0"
-                      onClick={() => void onRestore(entry.id)}
+                      disabled={restoringId !== null}
+                      onClick={() => {
+                        setRestoringId(entry.id)
+                        void onRestore(entry.id).finally(() => setRestoringId(null))
+                      }}
                     >
-                      <RotateCcw className="size-3" />
-                      无损还原
+                      {restoringId === entry.id ? (
+                        <Loader2 className="size-3 animate-spin" />
+                      ) : (
+                        <RotateCcw className="size-3" />
+                      )}
+                      {entry.kind === 'archived_requirement' ? '一键重开' : '无损还原'}
                     </Button>
                   </div>
 
@@ -113,6 +124,29 @@ export function ArchiveVaultDialog({
                     <div className="rounded-md border border-border/70 bg-muted/25 p-2.5 text-2xs text-muted-foreground">
                       {entry.targetLabel ? (
                         <p className="mb-1 text-foreground">去向：{entry.targetLabel}</p>
+                      ) : null}
+                      {entry.snapshot.requirementArchive ? (
+                        <div className="flex flex-col gap-1">
+                          <span>
+                            工作区类型：{entry.snapshot.requirementArchive.workspaceKind} · 分支：
+                            {entry.snapshot.requirementArchive.branch || '-'}
+                          </span>
+                          <span>
+                            包含大任务 {entry.snapshot.requirementArchive.bigTasks.length} 个 /
+                            小任务 {entry.snapshot.requirementArchive.subtasks.length} 个
+                          </span>
+                          {entry.snapshot.requirementArchive.worktreePath ? (
+                            <span className="break-all font-mono">
+                              {entry.snapshot.requirementArchive.worktreePath}
+                            </span>
+                          ) : null}
+                          <span>
+                            磁盘状态：
+                            {entry.snapshot.requirementArchive.diskRemoved
+                              ? '已安全拆卸（重开将自动重建工作区与子仓）'
+                              : '本地目录保留（重开将立即恢复显示）'}
+                          </span>
+                        </div>
                       ) : null}
                       {entry.snapshot.subtask ? (
                         <div className="flex flex-col gap-1">

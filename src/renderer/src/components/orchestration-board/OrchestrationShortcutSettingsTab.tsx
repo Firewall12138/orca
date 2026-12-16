@@ -4,10 +4,12 @@ import { toast } from 'sonner'
 import { shortcutPlatform } from '@/app-shell/chrome/app-window-chrome'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useAppStore } from '@/store/index'
 import { keybindingFromInputForAction } from '../../../../shared/keybindings/input'
 import type { KeybindingActionId } from '../../../../shared/keybindings/types'
+import type { OrchestrationBoardState } from '../../../../shared/orchestration-board/orchestration-board-types'
 
 const SHORTCUT_ITEMS: readonly {
   actionId: Extract<KeybindingActionId, 'orchestrationBoard.toggle' | 'orchestrationInbox.toggle'>
@@ -100,9 +102,64 @@ function ShortcutRow({
   )
 }
 
-export function OrchestrationShortcutSettingsTab(): React.JSX.Element {
+export function OrchestrationShortcutSettingsTab({
+  state,
+  onCommitState
+}: {
+  state: OrchestrationBoardState
+  onCommitState: (next: OrchestrationBoardState) => Promise<unknown>
+}): React.JSX.Element {
+  const floatingTriggersEnabled = state.floatingTriggersEnabled !== false
+
   return (
     <div className="flex flex-col gap-2.5">
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card p-3">
+        <div className="min-w-0 flex-1">
+          <div className="text-xs font-medium text-foreground">
+            macOS 全局桌面浮窗（切出 Orca 自动悬浮）
+          </div>
+          <p className="text-2xs text-muted-foreground">
+            切到其他应用时在屏幕右侧贴边悬浮快速待办捕获胶囊；关闭后彻底不在桌面悬浮。
+          </p>
+        </div>
+        <Switch
+          checked={state.outsideCaptureEnabled}
+          aria-label="启用 macOS 全局桌面浮窗"
+          onCheckedChange={(checked) => {
+            void window.api.orchestrationBoard
+              .setOutsideCapture(checked)
+              .then(() =>
+                toast.success(checked ? '已开启全局桌面浮窗' : '已关闭全局桌面浮窗，不再悬浮桌面')
+              )
+          }}
+        />
+      </div>
+
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card p-3">
+        <div className="min-w-0 flex-1">
+          <div className="text-xs font-medium text-foreground">
+            窗口内边缘悬浮入口（右侧待办/看板竖条与浮动按钮）
+          </div>
+          <p className="text-2xs text-muted-foreground">
+            关闭后隐藏 Orca
+            主窗口内的贴边竖条与右下角按钮，保持画面零遮挡；仍可通过左侧栏图标或下方快捷键随时呼出。
+          </p>
+        </div>
+        <Switch
+          checked={floatingTriggersEnabled}
+          aria-label="显示窗口内边缘悬浮入口"
+          onCheckedChange={(checked) => {
+            void onCommitState({ ...state, floatingTriggersEnabled: checked }).then(() =>
+              toast.success(
+                checked
+                  ? '已显示窗口内边缘悬浮入口'
+                  : '已隐藏窗口内边缘悬浮入口，可用左侧栏图标或快捷键呼出'
+              )
+            )
+          }}
+        />
+      </div>
+
       {SHORTCUT_ITEMS.map((item) => (
         <ShortcutRow key={item.actionId} {...item} />
       ))}

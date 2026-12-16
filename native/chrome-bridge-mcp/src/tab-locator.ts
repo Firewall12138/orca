@@ -1,9 +1,33 @@
 import type { BridgeUdsClient } from './uds-client'
 
+export type LocatorTextInput = string | RegExp
+export type SerializedTextMatcher = string | { regex: string; flags?: string }
+
+/** Convert string or cross-realm VM RegExp into a JSON-safe matcher for page-agent. */
+export function serializeTextMatcher(input: unknown): SerializedTextMatcher | undefined {
+  if (input === undefined || input === null) {
+    return undefined
+  }
+  if (typeof input === 'string') {
+    return input
+  }
+  if (
+    Object.prototype.toString.call(input) === '[object RegExp]' &&
+    typeof (input as { source?: unknown }).source === 'string'
+  ) {
+    const re = input as { source: string; flags?: unknown }
+    return { regex: re.source, flags: typeof re.flags === 'string' ? re.flags : '' }
+  }
+  if (typeof input === 'number' || typeof input === 'boolean') {
+    return String(input)
+  }
+  return String(input)
+}
+
 export type LocatorQuery = {
   kind: 'css' | 'role' | 'text' | 'label' | 'placeholder'
-  value: string
-  name?: string
+  value: SerializedTextMatcher
+  name?: SerializedTextMatcher
   exact?: boolean
   nth?: number
   frameSelector?: string
@@ -33,7 +57,11 @@ export function createTabLocatorFactory(
         return res
       }
       if (Date.now() >= deadline) {
-        throw new Error(`Locator timed out (${query.kind}=${query.value})`)
+        const desc =
+          typeof query.value === 'string'
+            ? query.value
+            : `/${query.value.regex}/${query.value.flags ?? ''}`
+        throw new Error(`Locator timed out (${query.kind}=${desc})`)
       }
       await new Promise((r) => setTimeout(r, 120))
     }

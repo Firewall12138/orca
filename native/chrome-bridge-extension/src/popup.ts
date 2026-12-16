@@ -14,6 +14,7 @@ const btnAllow = requireElement('pol-allow', HTMLButtonElement)
 const btnConfirm = requireElement('pol-confirm', HTMLButtonElement)
 const btnDeny = requireElement('pol-deny', HTMLButtonElement)
 const claimBtn = requireElement('claim-btn', HTMLButtonElement)
+const flowBtn = requireElement('flow-btn', HTMLButtonElement)
 const stopBtn = requireElement('stop-btn', HTMLButtonElement)
 
 type PopupStrings = {
@@ -26,6 +27,8 @@ type PopupStrings = {
   confirm: string
   deny: string
   claim: string
+  recordFlow: string
+  stopFlow: (count: number) => string
   stopAll: string
 }
 
@@ -42,6 +45,8 @@ function getLocaleStrings(): PopupStrings {
       confirm: '寫入確認',
       deny: '封鎖',
       claim: '認領分頁',
+      recordFlow: '錄製請求',
+      stopFlow: (n) => `停止錄製 (${n})`,
       stopAll: '全部急停'
     }
   }
@@ -56,6 +61,8 @@ function getLocaleStrings(): PopupStrings {
       confirm: '写操作确认',
       deny: '禁止',
       claim: '认领标签页',
+      recordFlow: '录制请求',
+      stopFlow: (n) => `停止录制 (${n})`,
       stopAll: '全部急停'
     }
   }
@@ -70,6 +77,8 @@ function getLocaleStrings(): PopupStrings {
       confirm: '書込確認',
       deny: '拒否',
       claim: 'タブ取得',
+      recordFlow: '通信記録',
+      stopFlow: (n) => `記録停止 (${n})`,
       stopAll: '全停止'
     }
   }
@@ -84,6 +93,8 @@ function getLocaleStrings(): PopupStrings {
       confirm: '쓰기 확인',
       deny: '차단',
       claim: '탭 연결',
+      recordFlow: '요청 기록',
+      stopFlow: (n) => `기록 중지 (${n})`,
       stopAll: '모두 중지'
     }
   }
@@ -97,6 +108,8 @@ function getLocaleStrings(): PopupStrings {
     confirm: 'Confirm',
     deny: 'Deny',
     claim: 'Claim Tab',
+    recordFlow: 'Record API',
+    stopFlow: (n) => `Stop (${n})`,
     stopAll: 'Stop All'
   }
 }
@@ -106,6 +119,7 @@ btnAllow.textContent = i18nText.allow
 btnConfirm.textContent = i18nText.confirm
 btnDeny.textContent = i18nText.deny
 claimBtn.textContent = i18nText.claim
+flowBtn.textContent = i18nText.recordFlow
 stopBtn.textContent = i18nText.stopAll
 
 let currentHost = ''
@@ -125,12 +139,17 @@ async function refresh(): Promise<void> {
     sessionCount: number
     host?: string
     policyAction?: string
-  } = await chrome.runtime.sendMessage({ type: 'orca_popup_status', url })
+    flowRecording?: boolean
+    flowCapturedCount?: number
+  } = await chrome.runtime.sendMessage({ type: 'orca_popup_status', url, tabId: activeTab?.id })
   statusPill.textContent = res.connected ? i18nText.connected : i18nText.disconnected
   statusPill.classList.toggle('connected', res.connected)
   metaEl.textContent = res.connected
     ? i18nText.onlineMeta(res.sessionCount, res.attachedCount)
     : i18nText.offlineMeta
+  const isRec = res.flowRecording === true
+  flowBtn.classList.toggle('recording', isRec)
+  flowBtn.textContent = isRec ? i18nText.stopFlow(res.flowCapturedCount ?? 0) : i18nText.recordFlow
 
   if (res.host) {
     currentHost = res.host
@@ -163,6 +182,14 @@ claimBtn.addEventListener('click', async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
   if (tab?.id) {
     await chrome.runtime.sendMessage({ type: 'orca_claim_active_tab', tabId: tab.id })
+    await refresh()
+  }
+})
+
+flowBtn.addEventListener('click', async () => {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+  if (tab?.id) {
+    await chrome.runtime.sendMessage({ type: 'orca_toggle_flow_record', tabId: tab.id })
     await refresh()
   }
 })

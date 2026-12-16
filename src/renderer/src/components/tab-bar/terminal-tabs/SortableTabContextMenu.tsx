@@ -1,4 +1,4 @@
-import { CopyX, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
+import { CopyX, Pencil, Pin, PinOff, SquareTerminal, Timer, Trash2, X } from 'lucide-react'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -16,6 +16,7 @@ import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { useAllowAutoClose } from './use-allow-auto-close'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
 import { TabColorPickerRow } from './TabColorPickerRow'
+import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 
 type SortableTabContextMenuProps = {
   tab: Pick<TerminalTab, 'id' | 'worktreeId' | 'color'>
@@ -163,9 +164,29 @@ export function SortableTabContextMenu({
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => canClose && onClose(tab.id)} disabled={!canClose}>
         <X className="size-3.5" />
-        {t('auto.components.tab.bar.SortableTabContextMenu.89359a36f7', 'Close')}
+        {nativeChat
+          ? '收起窗口'
+          : t('auto.components.tab.bar.SortableTabContextMenu.89359a36f7', 'Close')}
         {closeShortcut ? <ContextMenuShortcut>{closeShortcut}</ContextMenuShortcut> : null}
       </ContextMenuItem>
+      {nativeChat ? (
+        <ContextMenuItem
+          disabled={!canClose}
+          onSelect={() => {
+            if (!canClose) {
+              return
+            }
+            dispatchWorkspaceTabCommand({
+              type: 'close',
+              target: { kind: 'tab', worktreeId: tab.worktreeId, tabId: unifiedTabId },
+              retireSession: true
+            })
+          }}
+        >
+          <Trash2 className="size-3.5" />
+          关闭对话并移入回收站
+        </ContextMenuItem>
+      ) : null}
       <ContextMenuItem onSelect={() => onCloseOthers(tab.id)} disabled={tabCount <= 1}>
         <CopyX className="size-3.5" />
         {t('auto.components.tab.bar.SortableTabContextMenu.8d16f9cd30', 'Close Others')}

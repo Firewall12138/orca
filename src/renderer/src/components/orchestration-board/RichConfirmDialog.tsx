@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -9,6 +10,13 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
 import { cn } from '@/lib/class-names'
 import type {
   AgentCatalogItem,
@@ -38,12 +46,16 @@ export type RichConfirmRequest = {
   destructive?: boolean
   defaultEngine?: EngineSelection
   showEnginePicker?: boolean
+  runningSubtasks?: readonly { id: string; seq: number; title: string }[]
+  preferQueue?: boolean
   dirtyCount?: number
   onConfirm: (result: {
     note: string
     attachments: RichAttachment[]
     engine?: EngineSelection
+    relayTargetId?: string
     subtaskDropAction?: 'append' | 'queue_after' | 'urgent'
+    subtaskMergeAction?: 'merge' | 'queue_after'
     gitAction?: 'keep' | 'stash' | 'discard'
     sessionAction?: 'board_only' | 'archive_session'
   }) => Promise<void> | void
@@ -66,27 +78,42 @@ function RichConfirmDialogBody({
     () => request.defaultEngine ?? { agent: 'trae', model: 'glm-5.4', effort: 'max' }
   )
   const [subtaskDropAction, setSubtaskDropAction] = useState<'append' | 'queue_after' | 'urgent'>(
-    'append'
+    request.preferQueue ? 'queue_after' : 'append'
   )
+  const [target, setTarget] = useState(
+    request.runningSubtasks?.length === 1 ? request.runningSubtasks[0]!.id : 'parallel'
+  )
+  const relayTargetId = target === 'parallel' ? undefined : target
+  const [subtaskMergeAction, setSubtaskMergeAction] = useState<'merge' | 'queue_after'>('merge')
   const [gitAction, setGitAction] = useState<'keep' | 'stash' | 'discard'>('keep')
   const [sessionAction, setSessionAction] = useState<'board_only' | 'archive_session'>('board_only')
   const [submitting, setSubmitting] = useState(false)
 
   const handleConfirm = async () => {
+    if (submitting) {
+      return
+    }
     setSubmitting(true)
     try {
       await request.onConfirm({
         note,
         attachments,
-        engine: request.showEnginePicker ? engine : undefined,
+        engine:
+          (request.showEnginePicker && !relayTargetId) ||
+          (request.mode === 'staging_to_subtask' && subtaskDropAction === 'urgent')
+            ? engine
+            : undefined,
+        relayTargetId,
         subtaskDropAction: request.mode === 'staging_to_subtask' ? subtaskDropAction : undefined,
+        subtaskMergeAction: request.mode === 'merge_subtask' ? subtaskMergeAction : undefined,
         gitAction: request.mode === 'discard_subtask' ? gitAction : undefined,
         sessionAction: request.mode === 'discard_subtask' ? sessionAction : undefined
       })
       onClose()
-    } finally {
-      setSubmitting(false)
+    } catch {
+      toast.error('操作未确认，请核对看板状态后重试')
     }
+    setSubmitting(false)
   }
 
   return (
@@ -97,6 +124,25 @@ function RichConfirmDialogBody({
           <DialogDescription>{request.description}</DialogDescription>
         </DialogHeader>
 
+        {request.runningSubtasks?.length ? (
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <Label variant="settings">执行方式</Label>
+            <Select value={target} onValueChange={setTarget}>
+              <SelectTrigger size="sm" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {request.runningSubtasks.map((task) => (
+                  <SelectItem key={task.id} value={task.id}>
+                    接力至 #{task.seq} · {task.title}
+                  </SelectItem>
+                ))}
+                <SelectItem value="parallel">独立并行 · 新开会话</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null}
+
         {request.mode === 'staging_to_subtask' ? (
           <div className="flex flex-col gap-1.5">
             <Label variant="settings">处理方式</Label>
@@ -104,7 +150,7 @@ function RichConfirmDialogBody({
               {(
                 [
                   ['append', '补充上下文'],
-                  ['queue_after', '排在后面等待'],
+                  ['queue_after', '原会话接力'],
                   ['urgent', '直接加急并行']
                 ] as const
               ).map(([value, label]) => (
@@ -126,7 +172,35 @@ function RichConfirmDialogBody({
           </div>
         ) : null}
 
-        {request.showEnginePicker ||
+        {request.mode === 'merge_subtask' ? (
+          <div className="flex flex-col gap-1.5">
+            <Label variant="settings">协作方式</Label>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(
+                [
+                  ['merge', '合流到同一会话'],
+                  ['queue_after', '排在后面接力（叠层）']
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setSubtaskMergeAction(value)}
+                  className={cn(
+                    'rounded-md border px-2 py-1.5 text-2xs transition-colors',
+                    subtaskMergeAction === value
+                      ? 'border-ring bg-accent text-foreground'
+                      : 'border-border bg-background text-muted-foreground hover:bg-accent/50'
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {(request.showEnginePicker && !relayTargetId) ||
         (request.mode === 'staging_to_subtask' && subtaskDropAction === 'urgent') ? (
           <div className="flex flex-col gap-1.5">
             <Label variant="settings">执行引擎（Agent / 模型 / 档位）</Label>
@@ -221,7 +295,10 @@ function RichConfirmDialogBody({
             disabled={submitting}
             onClick={() => void handleConfirm()}
           >
-            {request.confirmLabel}
+            {relayTargetId ||
+            (request.mode === 'staging_to_subtask' && subtaskDropAction === 'queue_after')
+              ? '加入接力队列'
+              : request.confirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

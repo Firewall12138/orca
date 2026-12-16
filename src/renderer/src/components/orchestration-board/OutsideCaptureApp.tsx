@@ -1,12 +1,21 @@
-import { GripHorizontal, Inbox, LayoutGrid, Minimize2 } from 'lucide-react'
+import { EyeOff, GripHorizontal, Inbox, LayoutGrid, Minimize2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { DictationController } from '@/components/dictation/DictationController'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
 import { useAppMenuSelectionActions } from '@/hooks/app-commands/useAppMenuSelectionActions'
 import { useAppMenuPaste } from '@/hooks/clipboard/menu/useAppMenuPaste'
 import { cn } from '@/lib/class-names'
-import type { RichAttachment } from '../../../../shared/orchestration-board/orchestration-board-types'
+import { useAppStore } from '@/store/index'
+import {
+  normalizeOrchestrationBotConfig,
+  resolveDirectDispatchButtonPresentation
+} from '../../../../shared/orchestration-board/orchestration-bot-config'
+import type {
+  OrchestrationBotConfig,
+  RichAttachment
+} from '../../../../shared/orchestration-board/orchestration-board-types'
 import { InboxCaptureBox } from './InboxCaptureBox'
 import { ingestFilesToAttachments } from './RichInputAttachmentBar'
 
@@ -16,19 +25,29 @@ export function OutsideCaptureApp(): React.JSX.Element {
   useAppMenuSelectionActions()
   const [expanded, setExpanded] = useState(false)
   const [stagingCount, setStagingCount] = useState(0)
+  const [botConfig, setBotConfig] = useState<OrchestrationBotConfig | undefined>(undefined)
   const [dragOver, setDragOver] = useState(false)
   const moveDragRef = useRef<{ pointerId: number; lastScreenY: number } | null>(null)
+  const directPresentation = resolveDirectDispatchButtonPresentation(botConfig)
 
   useEffect(() => {
     document.documentElement.style.background = 'transparent'
     document.body.style.background = 'transparent'
+    void useAppStore
+      .getState()
+      .fetchSettings()
+      .catch(() => undefined)
     void window.api.orchestrationBoard
       .getState()
-      .then((s) => setStagingCount(s.stagingCards.length))
+      .then((s) => {
+        setStagingCount(s.stagingCards.length)
+        setBotConfig(s.botConfig)
+      })
       .catch(() => undefined)
-    const unsubscribe = window.api.orchestrationBoard.onStateChanged((s) =>
+    const unsubscribe = window.api.orchestrationBoard.onStateChanged((s) => {
       setStagingCount(s.stagingCards.length)
-    )
+      setBotConfig(s.botConfig)
+    })
     const unsubscribeExpanded = window.api.orchestrationBoard.onCaptureExpandedChanged((next) =>
       setExpanded(next)
     )
@@ -68,32 +87,77 @@ export function OutsideCaptureApp(): React.JSX.Element {
     input: { text: string; attachments: RichAttachment[] },
     miku: boolean
   ) => {
+    if (miku) {
+      const latestConfig = normalizeOrchestrationBotConfig(botConfig)
+      if (
+        latestConfig.directDispatch.mode === 'bot_chat' &&
+        latestConfig.directDispatch.targetBotId
+      ) {
+        const botRes = await window.api.orchestrationBoard.dispatchToBot({
+          botId: latestConfig.directDispatch.targetBotId,
+          text: input.text,
+          attachments: input.attachments,
+          openNewChat: latestConfig.directDispatch.openNewChat,
+          focusNewChat: latestConfig.directDispatch.focusNewChat
+        })
+        if (!botRes.ok) {
+          toast.error(botRes.error ?? '直交 Bot 失败')
+          return
+        }
+        toast.success(
+          botRes.openedNewChat
+            ? `已为「${botRes.botName ?? 'Bot'}」开启新对话并发送`
+            : `已发送至「${botRes.botName ?? 'Bot'}」主对话`
+        )
+        toggleExpanded(false)
+        return
+      }
+      const res = await window.api.orchestrationBoard.dispatchToMiku({
+        text: input.text,
+        attachments: input.attachments,
+        source: 'dropzone',
+        emitLaunchEvent: true
+      })
+      if (res.outcome === 'enqueued_running') {
+        toast.success(`已路由至「${res.requirementName}」并启动 #${res.subtaskSeq}`)
+      } else if (res.outcome === 'appended_waiting') {
+        toast.info(`已加入 #${res.subtaskSeq} 的接力队列`)
+      } else if (res.outcome === 'appended_running') {
+        toast.success(`已关联 #${res.subtaskSeq}`)
+      } else if (res.outcome === 'enqueued_waiting') {
+        toast.info(`已路由至「${res.requirementName}」（#${res.subtaskSeq} 排队中）`)
+      } else {
+        toast.info(
+          res.mikuNotified
+            ? '未命中明确需求，已转交调度 Bot 研判并暂存待办箱'
+            : '未命中明确需求，已暂存待办箱等待分拣'
+        )
+      }
+      toggleExpanded(false)
+      return
+    }
     const state = await window.api.orchestrationBoard.getState()
     const now = Date.now()
     const title = (input.text.split('\n').find((l) => l.trim()) || '新待办附件').trim().slice(0, 30)
-    const suggestion = await window.api.orchestrationBoard.suggestStaging({
-      title,
-      body: input.text
-    })
     await window.api.orchestrationBoard.replaceState({
       ...state,
       stagingCards: [
         {
           id: `stg-${now.toString(36)}`,
-          title: miku ? `[直交 Miku] ${title}` : title,
+          title,
           body: input.text,
           attachments: input.attachments,
           source: 'dropzone',
           requirementId: null,
-          suggestion,
-          classifying: false,
+          suggestion: null,
+          classifying: true,
           feishuOrigin: null,
           createdAt: now
         },
         ...state.stagingCards
       ]
     })
-    toast.success(miku ? '已直交 Miku 队列' : '已存入待办收件箱')
+    toast.success('已存入待办收件箱')
     toggleExpanded(false)
   }
 
@@ -210,6 +274,7 @@ export function OutsideCaptureApp(): React.JSX.Element {
         dragOver && 'border-ring ring-1 ring-ring'
       )}
     >
+      <DictationController />
       <div
         onPointerDown={startVerticalMove}
         onPointerMove={moveVertical}
@@ -238,6 +303,19 @@ export function OutsideCaptureApp(): React.JSX.Element {
             type="button"
             variant="ghost-muted"
             size="icon-xs"
+            title="关闭全局桌面浮窗（切出 Orca 不再自动悬浮，可在待办箱或编排设置重新开启）"
+            aria-label="关闭全局桌面浮窗"
+            onClick={() => {
+              setExpanded(false)
+              void window.api.orchestrationBoard.setOutsideCapture(false)
+            }}
+          >
+            <EyeOff className="size-3.5" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost-muted"
+            size="icon-xs"
             aria-label="收起为贴边胶囊"
             onClick={() => toggleExpanded(false)}
           >
@@ -250,6 +328,8 @@ export function OutsideCaptureApp(): React.JSX.Element {
           compact
           autoFocus
           captureWindowPaste
+          directLabel={directPresentation.label}
+          directTooltip={directPresentation.tooltip}
           onSaveToStaging={(payload) => pushCard(payload, false)}
           onDispatchToMiku={(payload) => pushCard(payload, true)}
         />

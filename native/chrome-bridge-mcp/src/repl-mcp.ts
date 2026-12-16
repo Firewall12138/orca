@@ -12,14 +12,14 @@ const TOOLS = [
   {
     name: 'browser_exec',
     description:
-      'Execute async JavaScript in a persistent Node VM connected to your real Chrome via Orca Chrome Bridge. Variables (`browser`, `tab`, etc.) persist across calls. Prefer batching multiple steps + `await tab.ax.write()` in one call. Includes `tab.page.readArticle()` for clean document extraction.',
+      'Execute async JavaScript in a persistent Node VM connected to your real Chrome via Orca Chrome Bridge. Variables (`browser`, `tab`, etc.) persist across calls. Prefer batching multiple steps + `await tab.ax.write()` in one call. Includes `tab.page.readArticle()`, AI-native API flow recording (`tab.flow.start/dump/waitForRequest/stop/saveHar/distillScript`), and reusable distilled script registry (`browser.flows.list/search/get/analyzeHar/distillFromHar`).',
     inputSchema: {
       type: 'object',
       properties: {
         code: {
           type: 'string',
           description:
-            'Async JS snippet. Preloaded globals: `browser` (listTabs, open, claim, claimOrOpen, tab, sleep), `print(...)`. Example: `const tab = await browser.claimOrOpen({ url: "https://example.com" }); await tab.ax.write();`'
+            'Async JS snippet. Preloaded globals: `browser` (listTabs, open, claim, claimOrOpen, tab, flows, sleep), `print(...)`. Flow capture example: `await tab.flow.start({ name: "orders" }); /* act */ const summary = await tab.flow.dump({ format: "summary" }); await tab.flow.distillScript({ name: "fetch-orders", urlIncludes: "/api/orders" });`'
         },
         timeoutMs: { type: 'number', description: 'Execution timeout in ms (default 30000).' }
       },

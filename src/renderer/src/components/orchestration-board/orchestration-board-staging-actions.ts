@@ -4,9 +4,20 @@ import type { DashboardSnapshot } from '../../../../shared/agent-status/presenta
 import type {
   RichAttachment,
   StagingCard,
-  SubtaskItem
+  SubtaskItem,
+  SubtaskStatus
 } from '../../../../shared/orchestration-board/orchestration-board-types'
 import type { BoardActionContext } from './orchestration-board-actions'
+import { moveSubtaskStatusAction } from './orchestration-board-transition-actions'
+
+const STATUS_LABELS: Record<SubtaskStatus, string> = {
+  waiting: '等待中',
+  running: '进行中',
+  awaiting_reply: '需我介入',
+  blocked: '阻塞/需介入',
+  reviewing: '待验收',
+  done: '已完成'
+}
 
 export async function addStagingCardAction(
   ctx: BoardActionContext,
@@ -31,19 +42,8 @@ export async function addStagingCardAction(
     feishuOrigin: null,
     createdAt: now
   }
+  // Main-process auto-classifier observes `classifying: true` and resolves suggestion asynchronously.
   await ctx.mutate((prev) => ({ ...prev, stagingCards: [card, ...prev.stagingCards] }))
-  if (card.requirementId === null) {
-    const suggestion = await window.api.orchestrationBoard.suggestStaging({
-      title: card.title,
-      body: card.body
-    })
-    await ctx.mutate((prev) => ({
-      ...prev,
-      stagingCards: prev.stagingCards.map((item) =>
-        item.id === card.id ? { ...item, classifying: false, suggestion } : item
-      )
-    }))
-  }
   return card
 }
 
@@ -83,10 +83,15 @@ export async function bindExternalWaitAction(
     title: string
     scriptId: string | null
     customCommand: string | null
+    wakePrompt?: string | null
+    intervalSec?: number
   }
 ): Promise<void> {
   const now = Date.now()
   const waitId = `wait-${now.toString(36)}`
+  const latestSessionId =
+    input.subtask.runs.toReversed().find((run) => run.sessionId)?.sessionId ?? null
+  const intervalSec = Math.max(10, Math.round(input.intervalSec ?? 30))
   await ctx.mutate((prev) => ({
     ...prev,
     externalWaits: [
@@ -95,14 +100,22 @@ export async function bindExternalWaitAction(
         requirementId: input.subtask.requirementId,
         subtaskId: input.subtask.id,
         subtaskSeq: input.subtask.seq,
+        sessionId: latestSessionId,
         title: input.title,
         scriptId: input.scriptId,
         customCommand: input.customCommand,
+        wakePrompt: input.wakePrompt?.trim() || null,
         status: 'watching' as const,
         lastCheckedAt: null,
-        lastOutput: '',
-        intervalSec: 60,
+        lastOutput: '已交由后台 0-Token 探针定时轮询',
+        intervalSec,
+        maxWaitSec: 3600,
+        consecutiveFailures: 0,
         autoWake: true,
+        terminalOutcome: null,
+        deliveryStatus: 'pending' as const,
+        deliveryMessage: null,
+        deliveredAt: null,
         createdAt: now
       },
       ...prev.externalWaits
@@ -114,6 +127,56 @@ export async function bindExternalWaitAction(
   toast.success(`已为 #${input.subtask.seq} 绑定外部等待`)
 }
 
+export async function removeExternalWaitAction(
+  ctx: BoardActionContext,
+  input: {
+    waitId: string
+    nextStatus: SubtaskStatus | 'keep'
+  },
+  dispatchedRunIds?: Set<string>
+): Promise<void> {
+  const wait = ctx.getState().externalWaits.find((item) => item.id === input.waitId)
+  if (!wait) {
+    return
+  }
+  const now = Date.now()
+  await ctx.mutate((prev) => ({
+    ...prev,
+    externalWaits: prev.externalWaits.filter((item) => item.id !== input.waitId),
+    subtasks: prev.subtasks.map((sub) =>
+      sub.id === wait.subtaskId
+        ? {
+            ...sub,
+            externalWaitId: sub.externalWaitId === input.waitId ? null : sub.externalWaitId,
+            updatedAt: now
+          }
+        : sub
+    )
+  }))
+  if (input.nextStatus !== 'keep') {
+    const linked = ctx.getState().subtasks.find((sub) => sub.id === wait.subtaskId)
+    if (linked && linked.status !== input.nextStatus) {
+      const res = await moveSubtaskStatusAction(
+        ctx,
+        linked.id,
+        input.nextStatus,
+        `[已移除外部探测] ${wait.title}`,
+        dispatchedRunIds
+      )
+      if (res.needsUrgentFallback) {
+        toast.info(
+          `已删除外部探测「${wait.title}」，#${wait.subtaskSeq} 当前大任务无空闲主槽，已保持排队`
+        )
+        return
+      }
+    }
+    toast.success(
+      `已删除外部探测，并将 #${wait.subtaskSeq} 切换为「${STATUS_LABELS[input.nextStatus]}」`
+    )
+    return
+  }
+  toast.success(`已删除外部探测「${wait.title}」`)
+}
 export async function renameRequirementAction(
   ctx: BoardActionContext,
   snapshot: DashboardSnapshot,

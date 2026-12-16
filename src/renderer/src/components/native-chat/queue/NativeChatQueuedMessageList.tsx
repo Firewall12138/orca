@@ -1,4 +1,6 @@
 import { NativeChatQueuedMessageRows } from './NativeChatQueuedMessageRows'
+import { NativeChatBoardRelay } from './NativeChatBoardRelay'
+import { requestRelayAction, useSessionRelay } from '@/lib/agent-session/board-relay-bridge'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -27,11 +29,13 @@ export function NativeChatQueuedMessageList({
   statedFailures,
   steerHeld = false,
   focusComposer,
-  editAttachTo
+  editAttachTo,
+  chatSessionId = editAttachTo?.transport.sessionId
 }: {
   controller: StructuredAgentSessionQueuedMessagesController
   /** Where a card's sender is opened from; null shows it unlinked. */
   chatWorktreeId: string | null
+  chatSessionId?: string
   agentName?: string
   statedFailures?: readonly AgentSessionFailureFact[]
   /** The chat reads Stopping: no card steers into the turn a Stop is ending. */
@@ -49,6 +53,8 @@ export function NativeChatQueuedMessageList({
   const listRef = useRef<HTMLUListElement>(null)
   const moreRef = useRef<HTMLButtonElement>(null)
   const { cards, pause, sendAll } = controller
+  const resolvedWorktreeId = chatWorktreeId ?? editAttachTo?.transport.worktreeId ?? null
+  const boardRelay = useSessionRelay(resolvedWorktreeId, chatSessionId ?? '')
   const listId = useId()
   const [expanded, setExpanded] = useState(true)
   // The person unfolded a queue the dock had folded for room; that choice wins until the queue empties.
@@ -194,6 +200,14 @@ export function NativeChatQueuedMessageList({
     >
       {/* One chat-spacing unit, measured so row caps and the short-pane test scale with the chat's text size. */}
       <span ref={unitRef} aria-hidden className="pointer-events-none absolute h-1 w-0" />
+      {chatSessionId ? (
+        <NativeChatBoardRelay
+          worktreeId={resolvedWorktreeId}
+          sessionId={chatSessionId}
+          cards={cards}
+          onRemoveNativeMessage={controller.remove}
+        />
+      ) : null}
       {/* A paused queue holding only agent mail, which the transcript draws, still offers Resume. */}
       {cards.length > 0 || pause ? (
         <div ref={queueRef} className="@container shrink-0 bg-chat-pane px-3 pt-2 sm:px-4">
@@ -259,6 +273,20 @@ export function NativeChatQueuedMessageList({
                       pending={controller.pending(card.messageId)}
                       onSteer={() => refocusAfter(controller.steer(card.messageId))}
                       onDelete={() => refocusAfter(controller.remove(card.messageId))}
+                      onUrgentFork={
+                        boardRelay
+                          ? () => {
+                              const rawText = (card.displayText ?? card.text).trim()
+                              requestRelayAction({
+                                type: 'urgent_native',
+                                taskId: boardRelay.taskId,
+                                messageId: card.messageId,
+                                title: rawText.replace(/\s+/g, ' ').slice(0, 40) || '排队消息',
+                                text: rawText
+                              })
+                            }
+                          : undefined
+                      }
                       onEdit={
                         controller.editCapable
                           ? () => void controller.edit(card.messageId)

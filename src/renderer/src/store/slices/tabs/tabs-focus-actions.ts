@@ -93,6 +93,7 @@ export function createTabsFocusActions(
       ),
 
     activateTab: (tabId, opts) => {
+      unhideChatTabView(tabId)
       const promoted: Tab[] = []
       set((state) => {
         const scopedWorktreeId = opts?.worktreeId
@@ -122,3 +123,4 @@ export function createTabsFocusActions(
     }
   }
 }
+import { unhideChatTabView } from '@/lib/agent-session/hidden-chat-tab-views'

@@ -7,6 +7,7 @@ import type { TerminalTab } from '../../../../../shared/workspace-layout/termina
 import type { useAppStore } from '../../../store/index'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
+import { useHiddenChatTabIds } from '@/lib/agent-session/hidden-chat-tab-views'
 
 type TabGroupAppState = ReturnType<typeof useAppStore.getState>
 
@@ -118,8 +119,13 @@ export function useTabGroupItemProjections({
     [groupId, worktreeState.groups]
   )
   const { groupTabs } = worktreeState
+  const hiddenChatTabIds = useHiddenChatTabIds()
   const activeItemId = group?.activeTabId ?? null
-  const activeTab = groupTabs.find((item) => item.id === activeItemId) ?? null
+  const rawActiveTab = groupTabs.find((item) => item.id === activeItemId) ?? null
+  const activeTab =
+    rawActiveTab?.contentType === 'agent-session' && hiddenChatTabIds.has(rawActiveTab.id)
+      ? null
+      : rawActiveTab
   const terminalTabById = indexTerminalTabs(worktreeState.terminalTabs)
   const browserTabById = indexBrowserTabs(worktreeState.browserTabs)
   const groupTabById = useMemo(() => new Map(groupTabs.map((item) => [item.id, item])), [groupTabs])
@@ -172,23 +178,29 @@ export function useTabGroupItemProjections({
   const agentSessionItems = useMemo<GroupAgentSessionItem[]>(
     () =>
       groupTabs.filter(
-        (item): item is GroupAgentSessionItem => item.contentType === 'agent-session'
+        (item): item is GroupAgentSessionItem =>
+          item.contentType === 'agent-session' && !hiddenChatTabIds.has(item.id)
       ),
-    [groupTabs]
+    [groupTabs, hiddenChatTabIds]
   )
 
   const tabBarOrder = useMemo(
     () =>
-      (group?.tabOrder ?? []).map((itemId) => {
-        const item = groupTabById.get(itemId)
-        if (!item) {
-          return itemId
-        }
-        return item.contentType === 'terminal' || item.contentType === 'browser'
-          ? item.entityId
-          : item.id
-      }),
-    [group, groupTabById]
+      (group?.tabOrder ?? [])
+        .filter((itemId) => {
+          const item = groupTabById.get(itemId)
+          return !(item?.contentType === 'agent-session' && hiddenChatTabIds.has(item.id))
+        })
+        .map((itemId) => {
+          const item = groupTabById.get(itemId)
+          if (!item) {
+            return itemId
+          }
+          return item.contentType === 'terminal' || item.contentType === 'browser'
+            ? item.entityId
+            : item.id
+        }),
+    [group, groupTabById, hiddenChatTabIds]
   )
 
   return {

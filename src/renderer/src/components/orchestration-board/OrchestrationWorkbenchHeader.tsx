@@ -1,6 +1,7 @@
 import {
   Archive,
   Clock,
+  GitMerge,
   GripHorizontal,
   Inbox,
   Maximize2,
@@ -21,7 +22,10 @@ import type { WorkbenchLayoutPrefs } from './use-workbench-floating-bounds'
 type OrchestrationWorkbenchHeaderProps = {
   viewMode: 'focus' | 'requirement'
   onViewModeChange: (mode: 'focus' | 'requirement') => void
+  autoAdvanceQueue?: boolean
+  onAutoAdvanceQueueChange?: (enabled: boolean) => void
   activeRequirementName: string | null
+  mergeSuggestionCount?: number
   externalWaitCount: number
   archiveCount: number
   stagingCount: number
@@ -37,6 +41,7 @@ type OrchestrationWorkbenchHeaderProps = {
     onPointerCancel: (event: React.PointerEvent<HTMLElement>) => void
   }
   onToggleMaximized: () => void
+  onOpenMergeSuggestions?: () => void
   onOpenWaits: () => void
   onOpenArchive: () => void
   onOpenSettings: () => void
@@ -47,7 +52,10 @@ type OrchestrationWorkbenchHeaderProps = {
 export function OrchestrationWorkbenchHeader({
   viewMode,
   onViewModeChange,
+  autoAdvanceQueue = true,
+  onAutoAdvanceQueueChange,
   activeRequirementName,
+  mergeSuggestionCount = 0,
   externalWaitCount,
   archiveCount,
   stagingCount,
@@ -58,6 +66,7 @@ export function OrchestrationWorkbenchHeader({
   onResetLayout,
   headerDragHandlers,
   onToggleMaximized,
+  onOpenMergeSuggestions,
   onOpenWaits,
   onOpenArchive,
   onOpenSettings,
@@ -166,6 +175,16 @@ export function OrchestrationWorkbenchHeader({
                   aria-label="折叠左侧需求栏"
                 />
               </div>
+              {onAutoAdvanceQueueChange ? (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-foreground">会话完成自动接棒</span>
+                  <Switch
+                    checked={autoAdvanceQueue}
+                    onCheckedChange={onAutoAdvanceQueueChange}
+                    aria-label="会话完成自动接棒"
+                  />
+                </div>
+              ) : null}
               <div className="border-t border-border pt-2">
                 <Button
                   type="button"
@@ -181,6 +200,25 @@ export function OrchestrationWorkbenchHeader({
             </div>
           </PopoverContent>
         </Popover>
+
+        {onOpenMergeSuggestions ? (
+          <Button
+            type="button"
+            variant="ghost-muted"
+            size="xs"
+            className="relative"
+            onClick={onOpenMergeSuggestions}
+          >
+            <GitMerge className="size-3.5" />
+            合并助手
+            {mergeSuggestionCount > 0 ? (
+              <>
+                <span className="font-mono text-3xs tabular-nums">({mergeSuggestionCount})</span>
+                <span className="size-1.5 rounded-full bg-agent-working" />
+              </>
+            ) : null}
+          </Button>
+        ) : null}
 
         <Button type="button" variant="ghost-muted" size="xs" onClick={onOpenWaits}>
           <Clock className="size-3.5" />

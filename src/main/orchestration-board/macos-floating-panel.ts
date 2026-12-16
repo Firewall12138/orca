@@ -95,7 +95,7 @@ export function attachCaptureCloseGuards(
 export function computeOutsideCaptureBounds(input: {
   expanded: boolean
   followCursor: boolean
-  customY: number | null
+  customYRatio: number | null
   currentWindow: BrowserWindow | null
 }): Electron.Rectangle {
   let area = screen.getPrimaryDisplay().workArea
@@ -112,14 +112,50 @@ export function computeOutsideCaptureBounds(input: {
       // Keep primary display fallback.
     }
   }
-  const width = input.expanded ? CAPTURE_EXPANDED_WIDTH : CAPTURE_PILL_WIDTH
-  const height = input.expanded ? CAPTURE_EXPANDED_HEIGHT : CAPTURE_PILL_HEIGHT
-  const marginRight = input.expanded ? 12 : 0
+  return computeOutsideCaptureBoundsForWorkArea(area, input.expanded, input.customYRatio)
+}
+
+export function computeOutsideCaptureBoundsForWorkArea(
+  area: Electron.Rectangle,
+  expanded: boolean,
+  customYRatio: number | null
+): Electron.Rectangle {
+  const width = expanded ? CAPTURE_EXPANDED_WIDTH : CAPTURE_PILL_WIDTH
+  const height = expanded ? CAPTURE_EXPANDED_HEIGHT : CAPTURE_PILL_HEIGHT
+  const marginRight = expanded ? 12 : 0
   const x = Math.max(area.x + 8, area.x + area.width - width - marginRight)
-  const defaultY = area.y + Math.round((area.height - height) / 2)
-  const rawY = input.customY ?? defaultY
-  const y = Math.min(Math.max(area.y + 36, rawY), area.y + area.height - height - 24)
+  const minY = area.y + 36
+  const maxY = Math.max(minY, area.y + area.height - height - 24)
+  const ratio = customYRatio === null ? 0.5 : Math.min(1, Math.max(0, customYRatio))
+  const y = Math.round(minY + (maxY - minY) * ratio)
   return { x, y, width, height }
+}
+
+export function computeCustomYRatioForWorkArea(
+  area: Electron.Rectangle,
+  expanded: boolean,
+  targetY: number
+): number {
+  const height = expanded ? CAPTURE_EXPANDED_HEIGHT : CAPTURE_PILL_HEIGHT
+  const minY = area.y + 36
+  const maxY = Math.max(minY, area.y + area.height - height - 24)
+  if (maxY <= minY) {
+    return 0.5
+  }
+  return Math.min(1, Math.max(0, (targetY - minY) / (maxY - minY)))
+}
+
+export function isCaptureOnDifferentDisplayThanCursor(win: BrowserWindow | null): boolean {
+  if (!win || win.isDestroyed()) {
+    return false
+  }
+  try {
+    const cursorId = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id
+    const winId = screen.getDisplayMatching(win.getBounds()).id
+    return cursorId !== winId
+  } catch {
+    return false
+  }
 }
 
 export type MacWorkspaceEvent = 'orca-active' | 'other-active' | 'space-changed'

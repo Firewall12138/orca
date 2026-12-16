@@ -1,4 +1,4 @@
-import { Clock, Pencil, Plus } from 'lucide-react'
+import { Archive, Clock, Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -19,6 +19,7 @@ type RequirementRailProps = {
   onSelectRequirement: (requirementId: string) => void
   onCreateRequirement: (input: { name?: string; rawContext?: string }) => Promise<void>
   onRenameRequirement: (requirementId: string, name: string) => Promise<void>
+  onManageRequirement?: (requirement: RequirementItem) => void
 }
 
 /** Clean monochrome requirement switcher rail with zero useless decorative icons. */
@@ -29,7 +30,8 @@ export function RequirementRail({
   activeRequirementId,
   onSelectRequirement,
   onCreateRequirement,
-  onRenameRequirement
+  onRenameRequirement,
+  onManageRequirement
 }: RequirementRailProps): React.JSX.Element {
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
@@ -38,6 +40,9 @@ export function RequirementRail({
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editDraft, setEditDraft] = useState('')
   const [mountTime] = useState(() => Date.now())
+  const dormantCount = requirements.filter(
+    (req) => mountTime - req.lastActiveAt > SEVEN_DAYS_MS
+  ).length
 
   const handleCreate = async () => {
     setSubmitting(true)
@@ -67,6 +72,11 @@ export function RequirementRail({
           新建
         </Button>
       </div>
+      {requirements.length > 5 && dormantCount > 0 ? (
+        <div className="border-b border-border/60 bg-muted/30 px-3 py-1 text-3xs text-muted-foreground">
+          在线 {requirements.length} 个工作区，含 {dormantCount} 个休眠项可归档释放
+        </div>
+      ) : null}
 
       {creating ? (
         <div className="flex flex-col gap-2 border-b border-border bg-card p-2.5">
@@ -124,12 +134,20 @@ export function RequirementRail({
                     ? `${req.repoName} / ${req.name}`
                     : req.name
                 }
+                onContextMenu={
+                  onManageRequirement
+                    ? (event) => {
+                        event.preventDefault()
+                        onManageRequirement(req)
+                      }
+                    : undefined
+                }
                 className={cn(
                   'group flex w-full flex-col gap-0.5 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-accent',
                   active && 'bg-accent text-accent-foreground'
                 )}
               >
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-start gap-1.5">
                   {isEditing ? (
                     <Input
                       value={editDraft}
@@ -160,7 +178,7 @@ export function RequirementRail({
                         setEditingId(req.id)
                         setEditDraft(req.name)
                       }}
-                      className="min-w-0 flex-1 truncate text-left text-xs font-medium text-foreground"
+                      className="min-w-0 flex-1 break-words text-left text-xs font-medium leading-4 text-foreground"
                     >
                       {req.name}
                     </button>
@@ -177,6 +195,20 @@ export function RequirementRail({
                       }}
                     >
                       <Pencil className="size-2.5" />
+                    </button>
+                  ) : null}
+                  {!isEditing && onManageRequirement ? (
+                    <button
+                      type="button"
+                      aria-label={`归档或管理 ${req.name}`}
+                      title="归档 / 合并 / 删除工作区"
+                      className="hidden shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground group-hover:inline-flex"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        onManageRequirement(req)
+                      }}
+                    >
+                      <Archive className="size-2.5" />
                     </button>
                   ) : null}
                   {attentionCount > 0 ? (

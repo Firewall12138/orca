@@ -6,7 +6,7 @@ import {
 import { nativeChatReplyQuoteOf } from '../composer/reply/native-chat-reply-quote'
 import type { QueuedMessageDragPresentation } from '@/components/native-chat/queue/NativeChatQueuedMessageRows'
 import { useId, useState } from 'react'
-import { AlertCircle, ListEnd, Pencil, Trash2 } from 'lucide-react'
+import { AlertCircle, ListEnd, Pencil, Trash2, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -104,6 +104,7 @@ export function NativeChatQueuedMessageCard({
   onSteer,
   onDelete,
   onEdit,
+  onUrgentFork,
   editor,
   editAttachTo,
   editDisabled = false,
@@ -128,6 +129,7 @@ export function NativeChatQueuedMessageCard({
   onDelete: () => void
   /** Absent when the host cannot edit in place: the card then offers no Edit at all. */
   onEdit?: () => void
+  onUrgentFork?: () => void
   /** This card is being edited here: the editor replaces its text and its actions. */
   editor?: QueuedMessageInlineEditor
   /** The chat files added in the editor attach to. */
@@ -185,16 +187,15 @@ export function NativeChatQueuedMessageCard({
     )
   }
   const editable = card.hold !== 'sending' && !card.notEditable && onEdit !== undefined
-  const toolCount = editable ? 2 : 1
+  const forkable =
+    card.hold !== 'sending' && card.state === 'waiting' && !card.from && onUrgentFork !== undefined
+  const toolCount = 1 + (editable ? 1 : 0) + (forkable ? 1 : 0)
   const toolStyle: React.CSSProperties & {
     '--queued-tools-mask': string
     '--queued-tools-width': string
   } = {
     '--queued-tools-mask': queuedRowToolsMask(toolCount),
-    '--queued-tools-width':
-      toolCount === 1
-        ? 'max(24px, calc(var(--spacing) * 6))'
-        : 'calc(max(24px, calc(var(--spacing) * 6)) + max(24px, calc(var(--spacing) * 6)) + 1px)'
+    '--queued-tools-width': `calc(${toolCount} * max(24px, calc(var(--spacing) * 6)) + ${Math.max(0, toolCount - 1)}px)`
   }
   return (
     <li
@@ -318,6 +319,11 @@ export function NativeChatQueuedMessageCard({
                   onClick={onEdit}
                 >
                   <Pencil className="size-3.5" />
+                </QueuedMessageRowTool>
+              ) : null}
+              {forkable ? (
+                <QueuedMessageRowTool label="加急新开对话" disabled={busy} onClick={onUrgentFork}>
+                  <Zap className="size-3.5" />
                 </QueuedMessageRowTool>
               ) : null}
               <QueuedMessageRowTool

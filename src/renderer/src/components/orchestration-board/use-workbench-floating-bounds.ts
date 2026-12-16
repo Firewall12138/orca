@@ -1,28 +1,43 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FloatingTerminalPanelBounds } from '../floating-terminal/geometry/floating-terminal-panel-bounds'
+import {
+  clampBoardColumnWidth,
+  clampRailWidth,
+  DEFAULT_COLUMN_WIDTHS,
+  DEFAULT_WORKBENCH_LAYOUT,
+  sanitizeColumnWidths,
+  type BoardColumnWidthKey,
+  type BoardColumnWidths,
+  type WorkbenchLayoutPrefs
+} from './workbench-layout-prefs'
+
+export type { BoardColumnWidthKey, BoardColumnWidths, WorkbenchLayoutPrefs }
+
+export function useBoardScrollPosition(visible: boolean, requirementId?: string) {
+  const boardScrollRef = useRef<HTMLDivElement | null>(null)
+  const scrollPositions = useRef(new Map<string, { left: number; top: number }>())
+  useLayoutEffect(() => {
+    const element = boardScrollRef.current
+    const positions = scrollPositions.current
+    if (!visible || !element || !requirementId) {
+      return
+    }
+    const position = positions.get(requirementId)
+    element.scrollTop = position?.top ?? 0
+    element.scrollLeft = position?.left ?? 0
+    return () => {
+      positions.set(requirementId, { top: element.scrollTop, left: element.scrollLeft })
+    }
+  }, [visible, requirementId])
+  return boardScrollRef
+}
 
 const BOUNDS_STORAGE_KEY = 'orca-orchestration-workbench-bounds-v1'
 const LAYOUT_STORAGE_KEY = 'orca-orchestration-workbench-layout-v1'
 const MIN_WIDTH = 640
 const MIN_HEIGHT = 380
-const MIN_RAIL_WIDTH = 148
-const MAX_RAIL_WIDTH = 280
 const EDGE_MARGIN = 12
 const TOP_SAFE_MARGIN = 36
-
-export type WorkbenchLayoutPrefs = {
-  railWidth: number
-  railCollapsed: boolean
-  dense: boolean
-  hideDoneColumn: boolean
-}
-
-const DEFAULT_LAYOUT: WorkbenchLayoutPrefs = {
-  railWidth: 184,
-  railCollapsed: false,
-  dense: false,
-  hideDoneColumn: false
-}
 
 function viewportSize(): { width: number; height: number } {
   return {
@@ -85,7 +100,7 @@ function readPersistedBounds(): FloatingTerminalPanelBounds {
 
 function readPersistedLayout(): WorkbenchLayoutPrefs {
   if (typeof window === 'undefined') {
-    return DEFAULT_LAYOUT
+    return DEFAULT_WORKBENCH_LAYOUT
   }
   try {
     const parsed = JSON.parse(
@@ -95,17 +110,18 @@ function readPersistedLayout(): WorkbenchLayoutPrefs {
       return {
         railWidth:
           typeof parsed.railWidth === 'number'
-            ? Math.min(MAX_RAIL_WIDTH, Math.max(MIN_RAIL_WIDTH, Math.round(parsed.railWidth)))
-            : DEFAULT_LAYOUT.railWidth,
+            ? clampRailWidth(parsed.railWidth)
+            : DEFAULT_WORKBENCH_LAYOUT.railWidth,
         railCollapsed: Boolean(parsed.railCollapsed),
         dense: Boolean(parsed.dense),
-        hideDoneColumn: Boolean(parsed.hideDoneColumn)
+        hideDoneColumn: Boolean(parsed.hideDoneColumn),
+        columnWidths: sanitizeColumnWidths(parsed.columnWidths)
       }
     }
   } catch {
     // Ignore malformed persisted layout.
   }
-  return DEFAULT_LAYOUT
+  return DEFAULT_WORKBENCH_LAYOUT
 }
 
 function isInteractiveTarget(target: EventTarget | null): boolean {
@@ -119,9 +135,7 @@ export function useWorkbenchFloatingBounds(maximized: boolean) {
   const [bounds, setBounds] = useState<FloatingTerminalPanelBounds>(() => readPersistedBounds())
   const [layout, setLayout] = useState<WorkbenchLayoutPrefs>(() => readPersistedLayout())
   const latestBoundsRef = useRef(bounds)
-  latestBoundsRef.current = bounds
   const latestLayoutRef = useRef(layout)
-  latestLayoutRef.current = layout
 
   const dragRef = useRef<{
     pointerId: number
@@ -155,10 +169,10 @@ export function useWorkbenchFloatingBounds(maximized: boolean) {
     const next: WorkbenchLayoutPrefs = {
       ...prev,
       ...patch,
-      railWidth:
-        patch.railWidth !== undefined
-          ? Math.min(MAX_RAIL_WIDTH, Math.max(MIN_RAIL_WIDTH, Math.round(patch.railWidth)))
-          : prev.railWidth
+      railWidth: patch.railWidth !== undefined ? clampRailWidth(patch.railWidth) : prev.railWidth,
+      columnWidths: patch.columnWidths
+        ? sanitizeColumnWidths({ ...prev.columnWidths, ...patch.columnWidths })
+        : prev.columnWidths
     }
     latestLayoutRef.current = next
     setLayout(next)
@@ -174,8 +188,31 @@ export function useWorkbenchFloatingBounds(maximized: boolean) {
     latestBoundsRef.current = next
     setBounds(next)
     persistBounds(next)
-    updateLayout(DEFAULT_LAYOUT)
+    updateLayout({ ...DEFAULT_WORKBENCH_LAYOUT, columnWidths: { ...DEFAULT_COLUMN_WIDTHS } })
   }, [persistBounds, updateLayout])
+
+  const updateColumnWidth = useCallback(
+    (key: BoardColumnWidthKey, width: number) => {
+      const clamped = clampBoardColumnWidth(key, width)
+      if (latestLayoutRef.current.columnWidths[key] === clamped) {
+        return
+      }
+      updateLayout({
+        columnWidths: {
+          ...latestLayoutRef.current.columnWidths,
+          [key]: clamped
+        }
+      })
+    },
+    [updateLayout]
+  )
+
+  const resetColumnWidth = useCallback(
+    (key: BoardColumnWidthKey) => {
+      updateColumnWidth(key, DEFAULT_COLUMN_WIDTHS[key])
+    },
+    [updateColumnWidth]
+  )
 
   useEffect(() => {
     const onResize = () => {
@@ -248,6 +285,8 @@ export function useWorkbenchFloatingBounds(maximized: boolean) {
     resetBounds,
     layout,
     updateLayout,
+    updateColumnWidth,
+    resetColumnWidth,
     headerDragHandlers: {
       onPointerDown: onHeaderPointerDown,
       onPointerMove: onHeaderPointerMove,

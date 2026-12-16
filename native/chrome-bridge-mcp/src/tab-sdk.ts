@@ -1,4 +1,5 @@
-import { createTabLocatorFactory } from './tab-locator'
+import { createSavedFlowsApi, createTabFlowApi } from './tab-flow-sdk'
+import { createTabLocatorFactory, serializeTextMatcher, type LocatorTextInput } from './tab-locator'
 import type { BridgeUdsClient } from './uds-client'
 
 export type ReplEmission =
@@ -191,20 +192,50 @@ export function createBrowserSdk(
       ax,
       cua,
       page,
+      flow: createTabFlowApi(client, tabId),
       locator: (css: string) => createLocator({ kind: 'css', value: css }),
-      getByRole: (role: string, opts?: { name?: string; exact?: boolean }) =>
-        createLocator({ kind: 'role', value: role, name: opts?.name, exact: opts?.exact }),
-      getByText: (text: string, opts?: { exact?: boolean }) =>
-        createLocator({ kind: 'text', value: text, exact: opts?.exact }),
-      getByPlaceholder: (text: string, opts?: { exact?: boolean }) =>
-        createLocator({ kind: 'placeholder', value: text, exact: opts?.exact }),
-      getByLabel: (text: string, opts?: { exact?: boolean }) =>
-        createLocator({ kind: 'label', value: text, exact: opts?.exact }),
+      getByRole: (role: string, opts?: { name?: LocatorTextInput; exact?: boolean }) =>
+        createLocator({
+          kind: 'role',
+          value: String(role),
+          name: serializeTextMatcher(opts?.name),
+          exact: opts?.exact
+        }),
+      getByText: (text: LocatorTextInput, opts?: { exact?: boolean }) =>
+        createLocator({
+          kind: 'text',
+          value: serializeTextMatcher(text) ?? '',
+          exact: opts?.exact
+        }),
+      getByPlaceholder: (text: LocatorTextInput, opts?: { exact?: boolean }) =>
+        createLocator({
+          kind: 'placeholder',
+          value: serializeTextMatcher(text) ?? '',
+          exact: opts?.exact
+        }),
+      getByLabel: (text: LocatorTextInput, opts?: { exact?: boolean }) =>
+        createLocator({
+          kind: 'label',
+          value: serializeTextMatcher(text) ?? '',
+          exact: opts?.exact
+        }),
       frameLocator: (frameSelector: string) => ({
         locator: (css: string) => createLocator({ kind: 'css', value: css, frameSelector }),
-        getByText: (text: string) => createLocator({ kind: 'text', value: text, frameSelector }),
-        getByRole: (role: string, opts?: { name?: string }) =>
-          createLocator({ kind: 'role', value: role, name: opts?.name, frameSelector })
+        getByText: (text: LocatorTextInput, opts?: { exact?: boolean }) =>
+          createLocator({
+            kind: 'text',
+            value: serializeTextMatcher(text) ?? '',
+            exact: opts?.exact,
+            frameSelector
+          }),
+        getByRole: (role: string, opts?: { name?: LocatorTextInput; exact?: boolean }) =>
+          createLocator({
+            kind: 'role',
+            value: String(role),
+            name: serializeTextMatcher(opts?.name),
+            exact: opts?.exact,
+            frameSelector
+          })
       }),
       focus: () => client.call('tabs.focus', { tabId }),
       detach: () => client.call('tabs.detach', { tabId }),
@@ -213,6 +244,7 @@ export function createBrowserSdk(
   }
 
   return {
+    flows: createSavedFlowsApi(),
     async listTabs() {
       return client.call<{
         tabs: { id: number; title: string; url: string; active: boolean; attached: boolean }[]

@@ -209,7 +209,7 @@ export function FeishuBridgeSettingsTab({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="staging">先落待办收件箱（推荐）</SelectItem>
-              <SelectItem value="miku">直交 Miku 自动调度</SelectItem>
+              <SelectItem value="miku">直交自动调度（按角色绑定派单）</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -237,7 +237,7 @@ export function FeishuBridgeSettingsTab({
           />
         </div>
         <div className="flex flex-col gap-1">
-          <Label variant="settings">允许群 Chat ID（逗号分隔，空=不限）</Label>
+          <Label variant="settings">允许群 Chat ID（仅限群聊，逗号分隔，空=不限）</Label>
           <Input
             value={allowedChats}
             variant="code"

@@ -4,30 +4,20 @@ import { useBots } from '@/lib/bot-catalog'
 import { useBotListedWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import { useLiveDashboardSnapshot } from '@/components/dashboard/snapshot/useLiveDashboardSnapshot'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { createInitialOrchestrationBoardState } from '../../../../shared/orchestration-board/orchestration-board-defaults'
 import {
-  createInitialOrchestrationBoardState,
-  DEFAULT_ENGINE
-} from '../../../../shared/orchestration-board/orchestration-board-defaults'
-import {
-  absorbOrDiscardSubtask,
   acceptAllRecognizedStaging,
-  completeSubtaskAndPromoteNext,
-  mergeBigTasksWithArchive,
-  mergeSubtasksWithArchive,
-  normalizeQueueOrders,
-  reorderBigTasks,
-  restoreArchiveSnapshot
+  reorderBigTasks
 } from '../../../../shared/orchestration-board/orchestration-slot-scheduler'
 import type {
-  BigTaskItem,
   EngineSelection,
   OrchestrationBoardState,
   ProbeScriptItem,
   RichAttachment,
-  StagingCard,
   SubtaskItem,
   SubtaskStatus
 } from '../../../../shared/orchestration-board/orchestration-board-types'
+import type { DashboardCard } from '../../../../shared/agent-status/presentation/dashboard-snapshot'
 import {
   completeSubtaskAction,
   createRequirementAction,
@@ -36,16 +26,39 @@ import {
   updateSubtaskDetailsAction
 } from './orchestration-board-actions'
 import {
+  createBigTaskAction,
+  mergeBigTasksAction,
+  openBoardSubtaskSession,
+  updateBigTaskDetailsAction,
+  type BigTaskDetailsPatch
+} from './orchestration-board-bigtask-actions'
+import {
+  adoptUnlinkedCardAction,
+  dispatchToMikuAction
+} from './orchestration-board-dispatch-actions'
+import {
+  archiveOrDeleteRequirementAction,
+  mergeRequirementsWorkspaceAction,
+  restoreArchiveWithReopenAction
+} from './orchestration-board-lifecycle-actions'
+import { publishBoardHiddenWorktreeIds } from './board-hidden-worktrees'
+import { publishBoardHiddenBots } from './board-hidden-bots'
+import {
+  absorbOrDiscardWithPromoteAction,
+  mergeSubtasksWithPromoteAction,
+  moveSubtaskAcrossBigTaskAction,
+  moveSubtaskStatusAction
+} from './orchestration-board-transition-actions'
+import {
   addStagingCardAction,
   bindExternalWaitAction,
   deleteStagingCardAction,
+  removeExternalWaitAction,
   renameRequirementAction
 } from './orchestration-board-staging-actions'
-import {
-  findUnlinkedDashboardCards,
-  focusNativeSubtaskSession,
-  syncWorkspacesIntoRequirements
-} from './orchestration-board-launcher'
+import { findUnlinkedDashboardCards } from './orchestration-board-workspace-sync'
+import { useOrchestrationSessionSync } from './use-orchestration-session-sync'
+import { createBoardActionContext } from './orchestration-board-commits'
 
 export function useOrchestrationBoardController(options?: { onMinimizeBoard?: () => void }) {
   const snapshot = useLiveDashboardSnapshot()
@@ -56,7 +69,7 @@ export function useOrchestrationBoardController(options?: { onMinimizeBoard?: ()
   )
   const [loaded, setLoaded] = useState(false)
   const stateRef = useRef(state)
-  stateRef.current = state
+  const dispatchedRunIdsRef = useRef<Set<string>>(new Set())
 
   const excludedBotWorktreeIds = useMemo(() => {
     const ids = new Set<string>(botListedIdentities)
@@ -68,25 +81,15 @@ export function useOrchestrationBoardController(options?: { onMinimizeBoard?: ()
     return ids
   }, [botListedIdentities, bots])
 
-  const commit = useCallback(async (next: OrchestrationBoardState) => {
+  const applyLocalState = useCallback((next: OrchestrationBoardState) => {
+    if ((next.revision ?? 0) < (stateRef.current.revision ?? 0)) {
+      return
+    }
     stateRef.current = next
     setState(next)
-    const saved = await window.api.orchestrationBoard.replaceState(next)
-    stateRef.current = saved
-    setState(saved)
-    return saved
+    publishBoardHiddenWorktreeIds(next.hiddenWorktreeIds)
+    publishBoardHiddenBots(next.botConfig)
   }, [])
-
-  const mutate = useCallback(
-    (updater: (prev: OrchestrationBoardState) => OrchestrationBoardState) => {
-      const next = updater(stateRef.current)
-      if (next === stateRef.current) {
-        return Promise.resolve(next)
-      }
-      return commit(next)
-    },
-    [commit]
-  )
 
   useEffect(() => {
     let cancelled = false
@@ -94,33 +97,15 @@ export function useOrchestrationBoardController(options?: { onMinimizeBoard?: ()
       if (cancelled) {
         return
       }
-      stateRef.current = initial
-      setState(initial)
+      applyLocalState(initial)
       setLoaded(true)
     })
-    const unsubscribe = window.api.orchestrationBoard.onStateChanged((next) => {
-      stateRef.current = next
-      setState(next)
-    })
+    const unsubscribe = window.api.orchestrationBoard.onStateChanged(applyLocalState)
     return () => {
       cancelled = true
       unsubscribe()
     }
-  }, [])
-
-  useEffect(() => {
-    if (!loaded) {
-      return
-    }
-    const synced = syncWorkspacesIntoRequirements(
-      stateRef.current,
-      snapshot,
-      excludedBotWorktreeIds
-    )
-    if (synced !== stateRef.current) {
-      void commit(synced)
-    }
-  }, [commit, excludedBotWorktreeIds, loaded, snapshot])
+  }, [applyLocalState])
 
   const activeRequirement = useMemo(
     () =>
@@ -135,13 +120,26 @@ export function useOrchestrationBoardController(options?: { onMinimizeBoard?: ()
     [activeRequirement, snapshot, state]
   )
 
+  const getState = useCallback(() => stateRef.current, [])
   const actionCtx = useMemo(
-    () => ({ getState: () => stateRef.current, commit, mutate }),
-    [commit, mutate]
+    () => createBoardActionContext(getState, applyLocalState),
+    [getState, applyLocalState]
   )
+  const { commit, mutate } = actionCtx
+
+  const activities = useOrchestrationSessionSync({
+    loaded,
+    snapshot,
+    excludedBotWorktreeIds,
+    stateRef,
+    state,
+    actionCtx,
+    dispatchedRunIdsRef
+  })
 
   const createRequirement = useCallback(
-    (input: { name?: string; rawContext?: string }) => createRequirementAction(actionCtx, input),
+    (input: Parameters<typeof createRequirementAction>[1]) =>
+      createRequirementAction(actionCtx, input),
     [actionCtx]
   )
 
@@ -152,95 +150,72 @@ export function useOrchestrationBoardController(options?: { onMinimizeBoard?: ()
   )
 
   const createBigTask = useCallback(
-    async (requirementId: string, title: string, engine?: EngineSelection) => {
-      const now = Date.now()
-      const chosen = engine ?? DEFAULT_ENGINE
-      await mutate((prev) => {
-        const order = prev.bigTasks.filter((bt) => bt.requirementId === requirementId).length
-        const bt: BigTaskItem = {
-          id: `bt-${now.toString(36)}-${order}`,
-          requirementId,
-          title: title.trim().slice(0, 16) || '新大任务',
-          topology: 'dag',
-          defaultEngine: chosen,
-          slots: [
-            {
-              id: `slot-${now.toString(36)}-1`,
-              label: '主对话 #1',
-              kind: 'persistent',
-              busySubtaskId: null,
-              sessionId: null,
-              tabId: null,
-              engine: chosen,
-              lastUsedAt: now
-            }
-          ],
-          pinnedFacts: [],
-          order,
-          createdAt: now,
-          updatedAt: now
-        }
-        return { ...prev, bigTasks: [...prev.bigTasks, bt] }
-      })
-    },
-    [mutate]
+    (requirementId: string, title: string, engine?: EngineSelection) =>
+      createBigTaskAction(actionCtx, requirementId, title, engine),
+    [actionCtx]
   )
 
   const intakeIntoBigTask = useCallback(
     (input: Parameters<typeof intakeIntoBigTaskAction>[1]) =>
-      intakeIntoBigTaskAction(actionCtx, input),
+      intakeIntoBigTaskAction(actionCtx, input, dispatchedRunIdsRef.current),
     [actionCtx]
   )
 
   const triggerUrgent = useCallback(
-    (input: Parameters<typeof triggerUrgentAction>[1]) => triggerUrgentAction(actionCtx, input),
+    (input: Parameters<typeof triggerUrgentAction>[1]) =>
+      triggerUrgentAction(actionCtx, input, dispatchedRunIdsRef.current),
     [actionCtx]
   )
 
   const completeSubtask = useCallback(
-    (subtaskId: string, summary?: string) => completeSubtaskAction(actionCtx, subtaskId, summary),
+    (subtaskId: string, summary?: string) =>
+      completeSubtaskAction(actionCtx, subtaskId, summary, dispatchedRunIdsRef.current),
+    [actionCtx]
+  )
+
+  const adoptUnlinkedCard = useCallback(
+    (card: DashboardCard, bigTaskId: string) => adoptUnlinkedCardAction(actionCtx, card, bigTaskId),
+    [actionCtx]
+  )
+
+  const dispatchToMiku = useCallback(
+    (input: Parameters<typeof dispatchToMikuAction>[1]) =>
+      dispatchToMikuAction(actionCtx, input, dispatchedRunIdsRef.current),
     [actionCtx]
   )
 
   const updateSubtaskDetails = useCallback(
-    (
-      subtaskId: string,
-      patch: { title?: string; notes?: string; engine?: EngineSelection; handoffNote?: string }
-    ) => updateSubtaskDetailsAction(actionCtx, subtaskId, patch),
+    (subtaskId: string, patch: Parameters<typeof updateSubtaskDetailsAction>[2]) =>
+      updateSubtaskDetailsAction(actionCtx, subtaskId, patch),
+    [actionCtx]
+  )
+
+  const updateBigTaskDetails = useCallback(
+    (bigTaskId: string, patch: BigTaskDetailsPatch) =>
+      updateBigTaskDetailsAction(actionCtx, bigTaskId, patch),
     [actionCtx]
   )
 
   const addStagingCard = useCallback(
-    (input: {
-      text: string
-      attachments?: RichAttachment[]
-      source?: StagingCard['source']
-      requirementId?: string | null
-    }) => addStagingCardAction(actionCtx, input),
+    (input: Parameters<typeof addStagingCardAction>[1]) => addStagingCardAction(actionCtx, input),
     [actionCtx]
   )
 
   const openSubtaskSession = useCallback(
-    (subtask: SubtaskItem) => {
-      const req = stateRef.current.requirements.find((r) => r.id === subtask.requirementId) ?? null
-      const latestRun =
-        subtask.runs.find((r) => r.id === subtask.activeRunId) ?? subtask.runs.at(-1)
-      const slot = stateRef.current.bigTasks
-        .find((b) => b.id === subtask.bigTaskId)
-        ?.slots.find((s) => s.id === subtask.slotId)
-      focusNativeSubtaskSession({
-        worktreeId: req?.worktreeId ?? null,
-        tabId: latestRun?.tabId ?? slot?.tabId ?? null,
-        sessionId: latestRun?.sessionId ?? slot?.sessionId ?? null,
+    (subtask: SubtaskItem) =>
+      openBoardSubtaskSession({
+        state: stateRef.current,
+        subtask,
         snapshot,
         onAfterReveal: options?.onMinimizeBoard
-      })
-    },
+      }),
     [options?.onMinimizeBoard, snapshot]
   )
 
   return {
     state,
+    activities,
+    getState: actionCtx.getState,
     loaded,
     snapshot,
     activeRequirement,
@@ -253,28 +228,22 @@ export function useOrchestrationBoardController(options?: { onMinimizeBoard?: ()
     intakeIntoBigTask,
     triggerUrgent,
     completeSubtask,
+    adoptUnlinkedCard,
+    dispatchToMiku,
     updateSubtaskDetails,
+    updateBigTaskDetails,
     addStagingCard,
     openSubtaskSession,
-    moveSubtaskStatus: (subtaskId: string, status: SubtaskStatus) =>
-      mutate((prev) => {
-        const target = prev.subtasks.find((s) => s.id === subtaskId)
-        if (!target) {
-          return prev
-        }
-        if (status === 'done') {
-          return completeSubtaskAndPromoteNext(prev, subtaskId).state
-        }
-        return {
-          ...prev,
-          subtasks: normalizeQueueOrders(
-            prev.subtasks.map((s) =>
-              s.id === subtaskId ? { ...s, status, updatedAt: Date.now() } : s
-            ),
-            target.bigTaskId
-          )
-        }
-      }),
+    moveSubtaskStatus: (subtaskId: string, status: SubtaskStatus, extraNote?: string) =>
+      moveSubtaskStatusAction(actionCtx, subtaskId, status, extraNote, dispatchedRunIdsRef.current),
+    moveSubtaskAcrossBigTask: (subtaskId: string, targetBigTaskId: string, status: SubtaskStatus) =>
+      moveSubtaskAcrossBigTaskAction(
+        actionCtx,
+        subtaskId,
+        targetBigTaskId,
+        status,
+        dispatchedRunIdsRef.current
+      ),
     reorderBigTask: (sourceId: string, targetId: string, placement: 'before' | 'after') =>
       mutate((prev) => reorderBigTasks(prev, sourceId, targetId, placement)),
     mergeBigTasks: (input: {
@@ -282,27 +251,31 @@ export function useOrchestrationBoardController(options?: { onMinimizeBoard?: ()
       targetId: string
       reason?: string
       attachments?: RichAttachment[]
-    }) => mutate((prev) => mergeBigTasksWithArchive(prev, input)),
+    }) => mergeBigTasksAction(actionCtx, input),
     mergeSubtasks: (input: {
       sourceId: string
       targetId: string
       reason?: string
       attachments?: RichAttachment[]
-    }) => mutate((prev) => mergeSubtasksWithArchive(prev, input)),
+    }) => mergeSubtasksWithPromoteAction(actionCtx, input, dispatchedRunIdsRef.current),
     absorbOrDiscard: (input: {
       subtaskId: string
       mode: 'absorb' | 'delete'
       targetBigTaskId?: string
       reason?: string
       attachments?: RichAttachment[]
-    }) => mutate((prev) => absorbOrDiscardSubtask(prev, input)),
+    }) => absorbOrDiscardWithPromoteAction(actionCtx, input, dispatchedRunIdsRef.current),
     restoreArchive: (archiveId: string) =>
-      mutate((prev) => restoreArchiveSnapshot(prev, archiveId)),
+      restoreArchiveWithReopenAction(actionCtx, applyLocalState, archiveId),
+    archiveOrDeleteRequirement: (input: Parameters<typeof archiveOrDeleteRequirementAction>[1]) =>
+      archiveOrDeleteRequirementAction(applyLocalState, input),
+    mergeRequirementsWorkspace: (input: Parameters<typeof mergeRequirementsWorkspaceAction>[1]) =>
+      mergeRequirementsWorkspaceAction(applyLocalState, input),
     acceptAllRecognized: async () => {
       const { state: next, movedCount } = acceptAllRecognizedStaging(stateRef.current)
       await commit(next)
       if (movedCount > 0) {
-        toast.success(`已一键分配 ${movedCount} 张已识别卡片`)
+        toast.success(`已分拣 ${movedCount} 张卡片到对应需求，点卡片「派给 Miku 开工」即可启动`)
       }
     },
     addProbeScript: (script: Omit<ProbeScriptItem, 'id'>) =>
@@ -312,6 +285,8 @@ export function useOrchestrationBoardController(options?: { onMinimizeBoard?: ()
       })),
     deleteStagingCard: (cardId: string) => deleteStagingCardAction(actionCtx, cardId),
     bindExternalWait: (input: Parameters<typeof bindExternalWaitAction>[1]) =>
-      bindExternalWaitAction(actionCtx, input)
+      bindExternalWaitAction(actionCtx, input),
+    removeExternalWait: (waitId: string, nextStatus: SubtaskStatus | 'keep') =>
+      removeExternalWaitAction(actionCtx, { waitId, nextStatus }, dispatchedRunIdsRef.current)
   }
 }

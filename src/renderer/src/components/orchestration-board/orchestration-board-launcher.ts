@@ -1,24 +1,33 @@
 import { toast } from 'sonner'
 import { revealDashboardAgent } from '@/components/dashboard/navigation/reveal-dashboard-agent'
+import { findStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
+import { useAppStore } from '@/store/index'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { settleAgentTabLaunch } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-host-agents'
-import type {
-  DashboardCard,
-  DashboardSnapshot
-} from '../../../../shared/agent-status/presentation/dashboard-snapshot'
+import { structuredLaunchSlotTabId } from '@/lib/agent-session/launch/structured-agent-session-launch-slot'
+import type { DashboardSnapshot } from '../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type {
   BigTaskItem,
   EngineSelection,
   OrchestrationBoardState,
   RequirementItem,
+  SessionSlot,
   SubtaskItem
 } from '../../../../shared/orchestration-board/orchestration-board-types'
-import { DEFAULT_ENGINE } from '../../../../shared/orchestration-board/orchestration-board-defaults'
+import { matchLiveCardForSession } from '../../../../shared/orchestration-board/orchestration-session-projection'
 import { assembleSubtaskLaunchPrompt } from './orchestration-board-events'
+export {
+  findUnlinkedDashboardCards,
+  syncWorkspacesIntoRequirements
+} from './orchestration-board-workspace-sync'
 
 export type LaunchedSessionBinding = {
   tabId: string | null
   sessionId: string | null
+}
+
+export type DeliveredSlotPromptResult = LaunchedSessionBinding & {
+  mode: 'reused' | 'cold' | 'cold_fallback' | 'failed'
 }
 
 export async function launchNativeSubtaskSession(input: {
@@ -57,12 +66,80 @@ export async function launchNativeSubtaskSession(input: {
   if (!outcome || 'refused' in outcome) {
     return { tabId: null, sessionId: null }
   }
+  const surfaceTabId =
+    outcome.surface.kind === 'local-chat' || outcome.surface.kind === 'local-terminal'
+      ? outcome.surface.tabId
+      : undefined
   const settled = await settleAgentTabLaunch(outcome).catch(() => null)
-  const sessionId =
-    settled && 'sessionId' in settled && typeof settled.sessionId === 'string'
-      ? settled.sessionId
-      : null
-  return { tabId: sessionId ? `agent-session:${sessionId}` : null, sessionId }
+  if (!settled || (settled.kind !== 'structured' && settled.kind !== 'terminal')) {
+    return { tabId: null, sessionId: null }
+  }
+  const receipt =
+    settled.kind === 'structured'
+      ? (settled.promptDeliveryResult ?? outcome.promptDeliveryResult)
+      : outcome.promptDeliveryResult
+  if (receipt && !(await receipt.catch(() => null))?.delivered) {
+    return { tabId: null, sessionId: null }
+  }
+  const sessionId = settled.kind === 'structured' ? settled.sessionId : null
+  const tabId = sessionId
+    ? structuredLaunchSlotTabId(sessionId, surfaceTabId)
+    : (surfaceTabId ?? null)
+  return { tabId, sessionId }
+}
+
+/** Deliver a subtask prompt into the subtask's own existing session if any, otherwise launch a dedicated fresh native tab. */
+export async function deliverSubtaskPromptToSlot(input: {
+  state: OrchestrationBoardState
+  requirement: RequirementItem | null
+  bigTask: BigTaskItem
+  subtask: SubtaskItem
+  slot: SessionSlot | null
+  engine: EngineSelection
+  handoffAnchor?: string
+  extraNote?: string
+}): Promise<DeliveredSlotPromptResult> {
+  const worktreeId = input.requirement?.worktreeId
+  if (!worktreeId) {
+    return { tabId: null, sessionId: null, mode: 'failed' }
+  }
+  const activeRun =
+    input.subtask.runs.find((r) => r.id === input.subtask.activeRunId) ??
+    input.subtask.runs.at(-1) ??
+    null
+  const existingSessionId = activeRun?.sessionId ?? null
+  if (existingSessionId) {
+    const prompt = assembleSubtaskLaunchPrompt({ ...input, continuingSession: true })
+    const sent = await window.api.orchestrationBoard
+      .sendToSession({
+        sessionId: existingSessionId,
+        prompt,
+        attachments: activeRun?.instruction?.attachments ?? input.subtask.attachments
+      })
+      .catch((error: unknown) => ({
+        ok: false,
+        sessionClosed: false,
+        sessionId: existingSessionId,
+        error: error instanceof Error ? error.message : String(error)
+      }))
+    if (sent.ok) {
+      const resolvedTabId =
+        activeRun?.tabId && !activeRun.tabId.startsWith('agent-session:')
+          ? activeRun.tabId
+          : structuredLaunchSlotTabId(existingSessionId)
+      return { tabId: resolvedTabId, sessionId: existingSessionId, mode: 'reused' }
+    }
+    if (activeRun?.instruction && !sent.sessionClosed) {
+      return { tabId: null, sessionId: null, mode: 'failed' }
+    }
+    const fallback = await launchNativeSubtaskSession(input)
+    return {
+      ...fallback,
+      mode: fallback.sessionId || fallback.tabId ? 'cold_fallback' : 'failed'
+    }
+  }
+  const launched = await launchNativeSubtaskSession(input)
+  return { ...launched, mode: launched.sessionId || launched.tabId ? 'cold' : 'failed' }
 }
 
 export function focusNativeSubtaskSession(input: {
@@ -72,23 +149,27 @@ export function focusNativeSubtaskSession(input: {
   snapshot: DashboardSnapshot
   onAfterReveal?: () => void
 }): boolean {
-  const matchedCard =
-    input.snapshot.cards.find(
-      (card) =>
-        (input.tabId && card.tabId === input.tabId) ||
-        (input.worktreeId &&
-          card.worktreeId === input.worktreeId &&
-          input.sessionId &&
-          card.tabId.includes(input.sessionId))
-    ) ??
-    (input.worktreeId
-      ? input.snapshot.cards.find((card) => card.worktreeId === input.worktreeId)
-      : undefined)
+  const matchedCard = matchLiveCardForSession(input.snapshot.cards, {
+    sessionId: input.sessionId,
+    tabId: input.tabId,
+    worktreeId: input.worktreeId
+  })
 
   const targetWorktreeId = matchedCard?.worktreeId ?? input.worktreeId
-  const targetTabId = matchedCard?.tabId ?? input.tabId
-  if (!targetWorktreeId || !targetTabId) {
-    toast.info('当前任务尚未绑定可跳转的 Worktree 会话，请先启动或绑定工作区')
+  const exactTab =
+    input.sessionId && targetWorktreeId
+      ? findStructuredAgentSessionTab(useAppStore.getState().unifiedTabsByWorktree, {
+          workspaceId: targetWorktreeId,
+          sessionId: input.sessionId
+        })
+      : null
+  const targetTabId = exactTab?.id ?? matchedCard?.tabId ?? (input.sessionId ? null : input.tabId)
+  if (
+    !targetWorktreeId ||
+    !targetTabId ||
+    (!matchedCard && !exactTab && input.snapshot.cards.some((card) => card.tabId === targetTabId))
+  ) {
+    toast.info('没有找到本任务对应的会话，请查看执行记录')
     return false
   }
   const revealed = revealDashboardAgent({
@@ -100,137 +181,8 @@ export function focusNativeSubtaskSession(input: {
   })
   if (revealed) {
     input.onAfterReveal?.()
+  } else {
+    toast.info('原会话不可用，请查看执行记录')
   }
   return revealed
-}
-
-/** Sync Orca's active worktrees into board requirements without overwriting custom user names. */
-export function syncWorkspacesIntoRequirements(
-  state: OrchestrationBoardState,
-  snapshot: DashboardSnapshot,
-  excludedBotWorktreeIds: ReadonlySet<string> = new Set()
-): OrchestrationBoardState {
-  const liveWorkspaces = (snapshot.workspaces ?? []).filter(
-    (ws) => !excludedBotWorktreeIds.has(ws.worktreeId)
-  )
-  const liveByWorktreeId = new Map(liveWorkspaces.map((ws) => [ws.worktreeId, ws]))
-  let changed = false
-
-  // Drop bot homes previously synced before bot exclusion existed.
-  const droppedReqIds = new Set<string>()
-  const syncedReqs: RequirementItem[] = []
-  const existingByWorktreeId = new Set<string>()
-  for (const req of state.requirements) {
-    if (req.worktreeId && excludedBotWorktreeIds.has(req.worktreeId)) {
-      droppedReqIds.add(req.id)
-      changed = true
-      continue
-    }
-    if (req.worktreeId) {
-      existingByWorktreeId.add(req.worktreeId)
-      const live = liveByWorktreeId.get(req.worktreeId)
-      if (live) {
-        const liveName = (live.worktreeName || live.repoName || req.name).trim()
-        const liveRepo = live.repoName || req.repoName
-        const liveBranch = live.worktreeName || req.branch
-        if (req.name !== liveName || req.repoName !== liveRepo || req.branch !== liveBranch) {
-          changed = true
-          syncedReqs.push({ ...req, name: liveName, repoName: liveRepo, branch: liveBranch })
-          continue
-        }
-      }
-    }
-    syncedReqs.push(req)
-  }
-
-  const now = Date.now()
-  const addedReqs: RequirementItem[] = []
-  const addedBigTasks: BigTaskItem[] = []
-  for (const ws of liveWorkspaces) {
-    if (existingByWorktreeId.has(ws.worktreeId)) {
-      continue
-    }
-    changed = true
-    const reqId = `req-${ws.worktreeId.replace(/[^a-zA-Z0-9_-]/g, '').slice(-12)}-${addedReqs.length}`
-    const label = (ws.worktreeName || ws.repoName || '工作区').trim()
-    addedReqs.push({
-      id: reqId,
-      name: label,
-      worktreeId: ws.worktreeId,
-      worktreePath: null,
-      repoName: ws.repoName,
-      branch: ws.worktreeName,
-      assignedBotId: null,
-      constraints: [],
-      autoNamingPending: false,
-      lastActiveAt: now,
-      createdAt: now
-    })
-    addedBigTasks.push({
-      id: `bt-init-${reqId}`,
-      requirementId: reqId,
-      title: '主链路开发',
-      topology: 'dag',
-      defaultEngine: DEFAULT_ENGINE,
-      slots: [
-        {
-          id: `slot-init-${reqId}`,
-          label: '主对话 #1',
-          kind: 'persistent',
-          busySubtaskId: null,
-          sessionId: null,
-          tabId: null,
-          engine: DEFAULT_ENGINE,
-          lastUsedAt: now
-        }
-      ],
-      pinnedFacts: [],
-      order: 0,
-      createdAt: now,
-      updatedAt: now
-    })
-  }
-  if (!changed) {
-    return state
-  }
-  const requirements = [...syncedReqs, ...addedReqs]
-  const bigTasks = [
-    ...state.bigTasks.filter((bt) => !droppedReqIds.has(bt.requirementId)),
-    ...addedBigTasks
-  ]
-  const stagingCards =
-    droppedReqIds.size > 0
-      ? state.stagingCards.map((card) =>
-          card.requirementId && droppedReqIds.has(card.requirementId)
-            ? { ...card, requirementId: null }
-            : card
-        )
-      : state.stagingCards
-  const activeRequirementId =
-    state.activeRequirementId && !droppedReqIds.has(state.activeRequirementId)
-      ? state.activeRequirementId
-      : (requirements[0]?.id ?? null)
-  return {
-    ...state,
-    activeRequirementId,
-    requirements,
-    bigTasks,
-    stagingCards
-  }
-}
-
-export function findUnlinkedDashboardCards(
-  state: OrchestrationBoardState,
-  snapshot: DashboardSnapshot,
-  requirement: RequirementItem | null
-): DashboardCard[] {
-  if (!requirement?.worktreeId) {
-    return []
-  }
-  const boundTabIds = new Set(
-    state.subtasks.flatMap((sub) => sub.runs.map((run) => run.tabId).filter(Boolean))
-  )
-  return snapshot.cards.filter(
-    (card) => card.worktreeId === requirement.worktreeId && !boundTabIds.has(card.tabId)
-  )
 }

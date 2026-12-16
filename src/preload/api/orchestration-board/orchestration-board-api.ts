@@ -1,19 +1,33 @@
 import type { LarkRegion } from '../../../shared/connector-bot-lark-contract'
 import type {
+  AvailableBotSummary,
   BasicMemoryHandoffResult,
+  BotCapabilityRole,
+  BotCapabilityUpdateResult,
+  DirectBotDispatchResult,
   FeishuMessageOrigin,
   FeishuQrPollResult,
   FeishuQrStartResult,
   GitWorktreeInspectResult,
+  GumiSubtaskAssembleResult,
   MemoryAutoDreamResult,
   MemoryBackendJobStatus,
   MemoryBackendRuntimeStatus,
   MemoryEmbeddingProfile,
+  MikuDispatchResult,
   OrchestrationBoardState,
   RequirementItem,
+  RequirementLifecycleActionResult,
+  RequirementLifecyclePreflight,
+  RequirementSeedResult,
   RichAttachment,
+  StagingCard,
   StagingSuggestion,
-  SubtaskItem
+  SubtaskItem,
+  TetoDistillRequest,
+  TetoDistillResult,
+  TetoMergeCompressRequest,
+  TetoMergeCompressResult
 } from '../../../shared/orchestration-board/orchestration-board-types'
 
 export type OrchestrationBoardApi = {
@@ -31,12 +45,73 @@ export type OrchestrationBoardApi = {
     plainTextOnly?: boolean
   }) => Promise<{ text: string; attachments: RichAttachment[] } | null>
   inspectWorktree: (worktreePath: string) => Promise<GitWorktreeInspectResult>
-  deriveRequirementSeed: (rawContext: string) => Promise<{
-    requirementName: string
-    bigTaskTitle: string
-    subtaskTitle: string
-  }>
+  deriveRequirementSeed: (rawContext: string) => Promise<RequirementSeedResult>
+  assembleSubtask: (input: {
+    bigTaskId: string
+    rawTitle: string
+    rawNotes: string
+  }) => Promise<GumiSubtaskAssembleResult>
+  tetoDistill: (input: TetoDistillRequest) => Promise<TetoDistillResult>
+  tetoCompressMerge: (input: TetoMergeCompressRequest) => Promise<TetoMergeCompressResult>
   suggestStaging: (input: { title: string; body: string }) => Promise<StagingSuggestion | null>
+  dispatchToMiku: (input: {
+    text: string
+    title?: string
+    attachments?: RichAttachment[]
+    source?: StagingCard['source']
+    feishuOrigin?: FeishuMessageOrigin | null
+    stagingCardId?: string | null
+    preferredRequirementId?: string | null
+    emitLaunchEvent?: boolean
+  }) => Promise<MikuDispatchResult>
+  listBots: () => Promise<AvailableBotSummary[]>
+  dispatchToBot: (input: {
+    botId?: string | null
+    text: string
+    title?: string
+    attachments?: RichAttachment[]
+    openNewChat?: boolean
+    focusNewChat?: boolean
+  }) => Promise<DirectBotDispatchResult>
+  setVocaloidPresetEnabled: (enabled: boolean) => Promise<{
+    state: OrchestrationBoardState
+    provision?: {
+      created: string[]
+      updated: string[]
+      skipped: string[]
+      errors: string[]
+    }
+    pausedNames: string[]
+  }>
+  setVocaloidPresetHidden: (hidden: boolean) => Promise<{
+    state: OrchestrationBoardState
+    affectedNames: string[]
+  }>
+  setVocaloidExpansionBots: (enabledExpansionBotIds: string[]) => Promise<{
+    state: OrchestrationBoardState
+    provision?: {
+      created: string[]
+      updated: string[]
+      skipped: string[]
+      errors: string[]
+    }
+    affectedNames: string[]
+  }>
+  removeVocaloidPresetBots: (deleteFolder?: boolean) => Promise<{
+    state: OrchestrationBoardState
+    removed: string[]
+    errors: string[]
+  }>
+  setBotCapabilities: (input: {
+    botId: string
+    capabilities: BotCapabilityRole[]
+  }) => Promise<BotCapabilityUpdateResult>
+  sendToSession: (input: {
+    sessionId: string
+    prompt: string
+    attachments?: RichAttachment[]
+  }) => Promise<{ ok: boolean; sessionId: string; sessionClosed?: boolean; error?: string }>
+  readSessionLastReply: (sessionId: string) => Promise<string | null>
   writeHandoff: (input: {
     requirement: RequirementItem
     subtask: SubtaskItem
@@ -89,6 +164,30 @@ export type OrchestrationBoardApi = {
     message: string
   }>
   runAutoDream: (force: boolean) => Promise<MemoryAutoDreamResult>
+  inspectRequirementLifecycle: (
+    requirementId: string
+  ) => Promise<RequirementLifecyclePreflight | null>
+  archiveOrDeleteRequirement: (input: {
+    requirementId: string
+    mode: 'hide_only' | 'archive_teardown' | 'delete_teardown'
+    summary?: string
+    closeMemory?: boolean
+    deleteLocalBranch?: boolean
+    force?: boolean
+  }) => Promise<RequirementLifecycleActionResult>
+  reopenArchivedRequirement: (archiveId: string) => Promise<RequirementLifecycleActionResult>
+  mergeRequirementsWorkspace: (input: {
+    sourceRequirementId: string
+    targetRequirementId: string
+    teardownSource?: boolean
+  }) => Promise<RequirementLifecycleActionResult>
+  runMergeAdvisorScan: (force?: boolean) => Promise<{
+    ran: boolean
+    skippedReason?: 'unchanged' | 'no_candidates' | 'busy' | 'desktop_only'
+    suggestionCount: number
+    mode: 'heuristic' | 'llm' | 'none'
+    state: OrchestrationBoardState
+  }>
   onStateChanged: (listener: (state: OrchestrationBoardState) => void) => () => void
   onOpenMainBoard: (listener: () => void) => () => void
   onToggleBoard: (listener: () => void) => () => void
@@ -97,4 +196,5 @@ export type OrchestrationBoardApi = {
   onMemoryJobChanged: (
     listener: (payload: { job: MemoryBackendJobStatus; status: MemoryBackendRuntimeStatus }) => void
   ) => () => void
+  onLaunchSubtaskRequested: (listener: (payload: { subtaskId: string }) => void) => () => void
 }

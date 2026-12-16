@@ -27,9 +27,75 @@ export function createWebOrchestrationBoardApi(): PreloadApi['orchestrationBoard
       Promise.resolve({
         requirementName: raw.trim().slice(0, 10) || '新需求',
         bigTaskTitle: '方案与开发',
-        subtaskTitle: raw.trim().slice(0, 22) || '梳理上下文'
+        subtaskTitle: raw.trim().slice(0, 22) || '梳理上下文',
+        summary: null,
+        assembledBy: 'rule'
+      }),
+    assembleSubtask: (input) =>
+      Promise.resolve({
+        title: input.rawTitle.trim().slice(0, 28) || '新小任务',
+        notes: input.rawNotes.trim(),
+        summary: null,
+        assembledBy: 'rule'
+      }),
+    tetoDistill: () =>
+      Promise.resolve({
+        ok: false,
+        updatedPinnedFacts: false,
+        l2NotePath: null,
+        summary: 'Web 客户端模式未运行 Teto'
+      }),
+    tetoCompressMerge: (input) =>
+      Promise.resolve({
+        ok: true,
+        mode: input.sharesSession ? 'same_session_skip' : 'fallback_compact',
+        shouldNotifyTargetSession: !input.sharesSession,
+        compactPrompt: `[Teto 合并压缩摘要] 任务 #${input.sourceSeq}「${input.sourceTitle}」已合并至当前任务 #${input.targetSeq}。`,
+        summary: input.sourceTitle,
+        completedItems: [],
+        pendingItems: []
       }),
     suggestStaging: () => Promise.resolve(null),
+    dispatchToMiku: () =>
+      Promise.resolve({
+        outcome: 'miku_triage',
+        requirementId: null,
+        requirementName: null,
+        bigTaskId: null,
+        bigTaskTitle: null,
+        subtaskId: null,
+        subtaskSeq: null,
+        stagingCardId: null,
+        reason: 'Web 客户端模式暂不支持直连 Miku',
+        mikuNotified: false,
+        mikuSessionId: null
+      }),
+    listBots: () => Promise.resolve([]),
+    dispatchToBot: () =>
+      Promise.resolve({
+        ok: false,
+        botId: null,
+        botName: null,
+        sessionId: null,
+        openedNewChat: false,
+        error: '桌面端可用'
+      }),
+    setVocaloidPresetEnabled: () => Promise.resolve({ state: memoryState, pausedNames: [] }),
+    setVocaloidPresetHidden: () => Promise.resolve({ state: memoryState, affectedNames: [] }),
+    setVocaloidExpansionBots: () => Promise.resolve({ state: memoryState, affectedNames: [] }),
+    removeVocaloidPresetBots: () =>
+      Promise.resolve({ state: memoryState, removed: [], errors: ['桌面端可用'] }),
+    setBotCapabilities: (input) =>
+      Promise.resolve({
+        ok: false,
+        botId: input.botId,
+        botName: null,
+        injectedCapabilities: [],
+        error: '桌面端可用'
+      }),
+    sendToSession: (input) =>
+      Promise.resolve({ ok: false, sessionId: input.sessionId, error: '桌面端可用' }),
+    readSessionLastReply: () => Promise.resolve(null),
     writeHandoff: () =>
       Promise.resolve({
         notePath: '',
@@ -87,11 +153,27 @@ export function createWebOrchestrationBoardApi(): PreloadApi['orchestrationBoard
         reindexed: false,
         message: '桌面端可用'
       }),
+    inspectRequirementLifecycle: () => Promise.resolve(null),
+    archiveOrDeleteRequirement: () =>
+      Promise.resolve({ ok: false, message: '桌面端可用', error: 'desktop_only' }),
+    reopenArchivedRequirement: () =>
+      Promise.resolve({ ok: false, message: '桌面端可用', error: 'desktop_only' }),
+    mergeRequirementsWorkspace: () =>
+      Promise.resolve({ ok: false, message: '桌面端可用', error: 'desktop_only' }),
+    runMergeAdvisorScan: () =>
+      Promise.resolve({
+        ran: false,
+        skippedReason: 'desktop_only',
+        suggestionCount: 0,
+        mode: 'none',
+        state: memoryState
+      }),
     onStateChanged: () => () => {},
     onOpenMainBoard: () => () => {},
     onToggleBoard: () => () => {},
     onToggleInbox: () => () => {},
     onCaptureExpandedChanged: () => () => {},
-    onMemoryJobChanged: () => () => {}
+    onMemoryJobChanged: () => () => {},
+    onLaunchSubtaskRequested: () => () => {}
   }
 }

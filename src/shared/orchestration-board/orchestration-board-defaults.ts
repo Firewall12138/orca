@@ -9,6 +9,7 @@ import {
   buildUniversalDefaultAgentCatalog,
   DEFAULT_AGENT_VISIBILITY_PREFERENCES
 } from './orchestration-agent-catalog'
+import { DEFAULT_ORCHESTRATION_BOT_CONFIG } from './orchestration-bot-config'
 
 export const ORCHESTRATION_BOARD_SCHEMA_VERSION = 1
 
@@ -39,7 +40,7 @@ export const DEFAULT_VOCALOID_ROSTER: VocaloidBotSlot[] = [
     roleLabel: '记忆与异步合并',
     boundRequirementId: null,
     status: 'active',
-    defaultEngine: { agent: 'codex', model: 'llmbox/gemini-4-neon', effort: 'high' }
+    defaultEngine: { agent: 'trae', model: 'glm-5.4', effort: 'low' }
   },
   {
     id: 'bot-gumi',
@@ -49,7 +50,7 @@ export const DEFAULT_VOCALOID_ROSTER: VocaloidBotSlot[] = [
     roleLabel: '待办分拣与装配',
     boundRequirementId: null,
     status: 'active',
-    defaultEngine: { agent: 'trae', model: 'deepseek-v4.1-flash', effort: 'low' }
+    defaultEngine: { agent: 'trae', model: 'glm-5.4', effort: 'low' }
   },
   {
     id: 'bot-yuki',
@@ -105,6 +106,16 @@ export const DEFAULT_VOCALOID_ROSTER: VocaloidBotSlot[] = [
 
 export const DEFAULT_PROBE_SCRIPTS: ProbeScriptItem[] = [
   {
+    id: 'probe-bits-pipeline-terminal',
+    name: 'Bits 开发任务流水线终态探针',
+    description:
+      '0-Token 轮询 Bits 开发任务流水线直到终态（含 push 自动触发失效兜底），终态后自动按会话状态排队接棒',
+    command: 'orca-bits-pipeline-watch probe --task-id <task_id> --auto-trigger',
+    readyPattern: 'TERMINAL_SUCCESS|READY|SUCCEEDED',
+    category: 'pipeline',
+    builtIn: true
+  },
+  {
     id: 'probe-ppe-ready',
     name: 'PPE 泳道存活探针',
     description: '0-Token 检查目标泳道实例是否就绪，就绪后自动唤醒绑定小任务',
@@ -146,16 +157,26 @@ export function createInitialOrchestrationBoardState(): OrchestrationBoardState 
     schemaVersion: ORCHESTRATION_BOARD_SCHEMA_VERSION,
     nextSeq: 1,
     activeRequirementId: null,
+    autoAdvanceQueue: true,
     viewMode: 'requirement',
-    outsideCaptureEnabled: true,
+    outsideCaptureEnabled: false,
+    floatingTriggersEnabled: true,
     requirements: [],
     bigTasks: [],
     subtasks: [],
     stagingCards: [],
     archive: [],
+    hiddenWorktreeIds: [],
+    mergeAdvisor: {
+      lastScannedAt: null,
+      lastBoardFingerprint: null,
+      suggestions: [],
+      dismissedPairKeys: []
+    },
     externalWaits: [],
     probeScripts: DEFAULT_PROBE_SCRIPTS,
     vocaloidRoster: DEFAULT_VOCALOID_ROSTER,
+    botConfig: DEFAULT_ORCHESTRATION_BOT_CONFIG,
     feishu: {
       enabled: false,
       region: 'feishu',

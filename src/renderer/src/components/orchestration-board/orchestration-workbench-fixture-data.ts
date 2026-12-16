@@ -62,19 +62,6 @@ export function buildOrchestrationFixtureState(): OrchestrationBoardState {
         assignedBotId: null,
         constraints: [],
         autoNamingPending: false,
-        lastActiveAt: now - 2 * 86_400_000,
-        createdAt: now
-      },
-      {
-        id: 'req-acl',
-        name: '多区 ACL 收口',
-        worktreeId: 'wt-acl',
-        worktreePath: '/workspace/acl-sync',
-        repoName: 'poi_api',
-        branch: 'chore/acl-eu',
-        assignedBotId: null,
-        constraints: [],
-        autoNamingPending: false,
         lastActiveAt: now - 10 * 86_400_000,
         createdAt: now
       }
@@ -83,7 +70,7 @@ export function buildOrchestrationFixtureState(): OrchestrationBoardState {
       {
         id: 'bt-erd',
         requirementId: 'req-place',
-        title: '方案与 IDL 演进',
+        title: '编排看板与桌面浮窗自进化',
         topology: 'dag',
         defaultEngine: { agent: 'trae', model: 'gpt-6.2-sol', effort: 'xhigh' },
         slots: [
@@ -108,7 +95,10 @@ export function buildOrchestrationFixtureState(): OrchestrationBoardState {
             lastUsedAt: now
           }
         ],
-        pinnedFacts: ['D-001 沿用原推荐位透传字段', 'D-002 仅新增兼容扩展位'],
+        pinnedFacts: [
+          'D-001 沿用原推荐位透传字段，保持旧版客户端向下兼容',
+          'D-002 设计定稿已冻结，所有卡片标题须完整展示且支持二级详情页'
+        ],
         order: 0,
         createdAt: now,
         updatedAt: now
@@ -116,7 +106,7 @@ export function buildOrchestrationFixtureState(): OrchestrationBoardState {
       {
         id: 'bt-data',
         requirementId: 'req-place',
-        title: '离线数据与联调',
+        title: '跨 Agent 调度与 Bot 体验优化',
         topology: 'iterative_pool',
         defaultEngine: { agent: 'trae', model: 'deepseek-v4.1-flash', effort: 'high' },
         slots: [
@@ -170,6 +160,14 @@ export function buildOrchestrationFixtureState(): OrchestrationBoardState {
           slotId: 'slot-1',
           engine: { agent: 'trae', model: 'gpt-6.2-sol', effort: 'xhigh' },
           activeRunId: 'run-1',
+          pendingInstructions: ['补充边界用例', '复核降级结果'].map((title, index) => ({
+            id: `fixture-${index}`,
+            title,
+            text: title,
+            createdAt: now,
+            attachments: [],
+            feishuOrigin: null
+          })),
           runs: [
             {
               id: 'run-1',
@@ -212,6 +210,28 @@ export function buildOrchestrationFixtureState(): OrchestrationBoardState {
           title: 'IDL 新增 place_card_meta 扩展字段并生成桩代码',
           status: 'reviewing',
           engine: { agent: 'trae', model: 'glm-5.4', effort: 'max' }
+        },
+        now
+      ),
+      makeTask(
+        {
+          id: 'st-4b',
+          seq: 7,
+          bigTaskId: 'bt-erd',
+          title: '打通会话运行态自动投影与热槽位接棒逻辑',
+          status: 'reviewing',
+          engine: { agent: 'codex', model: 'llmbox/gemini-4-neon', effort: 'high' }
+        },
+        now
+      ),
+      makeTask(
+        {
+          id: 'st-4c',
+          seq: 8,
+          bigTaskId: 'bt-erd',
+          title: '优化全局待办浮窗交互与 GUMI 静默识别提示',
+          status: 'reviewing',
+          engine: { agent: 'trae', model: 'deepseek-v4.1-flash', effort: 'high' }
         },
         now
       ),
@@ -270,23 +290,6 @@ export function buildOrchestrationFixtureState(): OrchestrationBoardState {
           requirementName: 'place-tab',
           confidence: 0.94,
           reason: '命中关键词「place-tab」'
-        },
-        classifying: false,
-        feishuOrigin: null,
-        createdAt: now
-      },
-      {
-        id: 'stg-2',
-        title: '补拉近三天离线 Hive 对账指标',
-        body: '对照 offline-dq 口径检查差异行数。',
-        attachments: [],
-        source: 'local',
-        requirementId: null,
-        suggestion: {
-          requirementId: 'req-offline',
-          requirementName: '离线指标对账',
-          confidence: 0.86,
-          reason: '命中关键词「离线」'
         },
         classifying: false,
         feishuOrigin: null,

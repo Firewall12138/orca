@@ -88,7 +88,7 @@ function seededBoard(): OrchestrationBoardState {
 }
 
 describe('orchestration hot-slot scheduler', () => {
-  it('reuses idle hot slot immediately, queues subsequent tasks, and auto-promotes FIFO on completion', () => {
+  it('opens a dedicated fresh session per subtask while using slots purely for concurrency and FIFO promotion', () => {
     const first = enqueueSubtaskInBigTask(seededBoard(), {
       bigTaskId: 'bt-1',
       title: '查 Hive 分区',
@@ -96,15 +96,17 @@ describe('orchestration hot-slot scheduler', () => {
     })
     expect(first.subtask.status).toBe('running')
     expect(first.subtask.slotId).toBe('slot-1')
-    expect(first.subtask.runs[0]?.triggerKind).toBe('reopen')
-    expect(first.subtask.runs[0]?.sessionId).toBe('sess-hot-1')
+    expect(first.subtask.runs[0]?.triggerKind).toBe('initial')
+    expect(first.subtask.runs[0]?.sessionId).toBeNull()
 
     const second = enqueueSubtaskInBigTask(first.state, {
       bigTaskId: 'bt-1',
       title: '改 Dorado SQL',
+      blockedBySubtaskId: first.subtask.id,
       now: 2100
     })
     expect(second.subtask.status).toBe('waiting')
+    expect(second.subtask.blockedBySubtaskId).toBe(first.subtask.id)
     expect(second.subtask.queueOrder).toBe(1)
     expect(second.reusedSlot).toBeNull()
 
@@ -113,7 +115,8 @@ describe('orchestration hot-slot scheduler', () => {
     const promoted = completed.state.subtasks.find((s) => s.id === second.subtask.id)!
     expect(promoted.status).toBe('running')
     expect(promoted.slotId).toBe('slot-1')
-    expect(promoted.runs[0]?.sessionId).toBe('sess-hot-1')
+    expect(promoted.runs[0]?.triggerKind).toBe('initial')
+    expect(promoted.runs[0]?.sessionId).toBeNull()
   })
 
   it('spawns a temporary slot on urgent override and reclaims it into BigTask memory on done', () => {
@@ -125,6 +128,7 @@ describe('orchestration hot-slot scheduler', () => {
     const second = enqueueSubtaskInBigTask(first.state, {
       bigTaskId: 'bt-1',
       title: '任务B',
+      blockedBySubtaskId: first.subtask.id,
       now: 2100
     })
     const urgent = triggerUrgentParallelSlot(second.state, {
@@ -179,6 +183,9 @@ describe('orchestration hot-slot scheduler', () => {
     })
     expect(mergedSub.subtasks).toHaveLength(1)
     expect(mergedSub.archive[0]?.kind).toBe('merged_subtask')
+    const keptTarget = mergedSub.subtasks.find((s) => s.id === s2.subtask.id)!
+    expect(keptTarget.routingProfile).toBeDefined()
+    expect(keptTarget.activeRunId).toBe(s2.subtask.activeRunId)
 
     const discarded = absorbOrDiscardSubtask(mergedSub, {
       subtaskId: s2.subtask.id,
@@ -190,6 +197,38 @@ describe('orchestration hot-slot scheduler', () => {
     expect(discarded.archive[0]?.kind).toBe('absorbed_subtask')
     const restoredSub = restoreArchiveSnapshot(discarded, discarded.archive[0].id, 2600)
     expect(restoredSub.subtasks).toHaveLength(1)
+  })
+
+  it('restores removed instructions in one chain and preserves progress since a big-task merge', () => {
+    const a = enqueueSubtaskInBigTask(seededBoard(), { bigTaskId: 'bt-1', title: 'A', now: 1000 })
+    const b = enqueueSubtaskInBigTask(a.state, {
+      bigTaskId: 'bt-1',
+      title: 'B',
+      blockedBySubtaskId: a.subtask.id,
+      now: 1100
+    })
+    const c = enqueueSubtaskInBigTask(b.state, {
+      bigTaskId: 'bt-1',
+      title: 'C',
+      blockedBySubtaskId: b.subtask.id,
+      now: 1200
+    })
+    const removed = absorbOrDiscardSubtask(c.state, { subtaskId: b.subtask.id, mode: 'delete' })
+    const restored = restoreArchiveSnapshot(removed, removed.archive[0]!.id)
+    expect(restored.subtasks.find((sub) => sub.id === c.subtask.id)?.blockedBySubtaskId).toBe(
+      b.subtask.id
+    )
+    const merged = mergeBigTasksWithArchive(restored, { sourceId: 'bt-1', targetId: 'bt-2' })
+    const completed = completeSubtaskAndPromoteNext(merged, a.subtask.id).state
+    const resumed = restoreArchiveSnapshot(completed, merged.archive[0]!.id)
+    expect(resumed.subtasks.find((sub) => sub.id === a.subtask.id)?.status).toBe('done')
+    const current = resumed.subtasks.find((sub) => sub.id === b.subtask.id)!
+    expect(current.status).toBe('running')
+    expect(
+      resumed.bigTasks
+        .find((bt) => bt.id === current.bigTaskId)
+        ?.slots.find((slot) => slot.id === current.slotId)?.busySubtaskId
+    ).toBe(current.id)
   })
 
   it('batch-accepts recognized staging cards without moving unrecognized ones', () => {

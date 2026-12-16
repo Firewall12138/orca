@@ -9,6 +9,7 @@ import { APP_MENU_PASTE_EVENT } from '@/lib/clipboard/menu/app-menu-paste'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { clipboardEventPromptText } from '../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
 import type { RichAttachment } from '../../../../shared/orchestration-board/orchestration-board-types'
+import { RichInputDictationButton } from './RichInputDictationButton'
 
 const IMAGE_FILE_EXT_RE = /\.(?:avif|bmp|gif|heic|ico|jpe?g|png|svg|tiff?|webp)$/i
 const MAX_INLINE_READ_BYTES = 12 * 1024 * 1024
@@ -376,16 +377,23 @@ export function RichInputAttachmentBar({
 
       <div className="flex items-center justify-between pt-0.5">
         <span className="text-3xs text-muted-foreground">支持粘贴文字、截图与文件拖放</span>
-        <Button
-          type="button"
-          variant="ghost-muted"
-          size="xs"
-          disabled={picking}
-          onClick={() => void handlePickAttachments()}
-        >
-          <Paperclip className="size-3" />
-          添加附件
-        </Button>
+        <div className="flex items-center gap-1">
+          <RichInputDictationButton
+            containerRef={containerRef}
+            textareaRef={textareaRef}
+            onInsertTranscript={insertTextAtCaret}
+          />
+          <Button
+            type="button"
+            variant="ghost-muted"
+            size="xs"
+            disabled={picking}
+            onClick={() => void handlePickAttachments()}
+          >
+            <Paperclip className="size-3" />
+            添加附件
+          </Button>
+        </div>
         <input
           ref={fileInputRef}
           type="file"

@@ -45,6 +45,8 @@ export type WorkspaceTabCommand =
       context?: KeybindingContext
       skipEmptyCheck?: boolean
       bulk?: boolean
+      /** True only when explicitly retiring/deleting a chat session (e.g. from sidebar or context menu). */
+      retireSession?: boolean
     }
   | {
       type: 'switch'
@@ -232,7 +234,11 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
         ? undefined
         : captureWorkspaceEmptiedReaction(target.worktreeId)
     const close = () =>
-      commands.closeItem(tab.id, { whenEmptied, skipRunningProcessConfirm: command.bulk })
+      commands.closeItem(tab.id, {
+        whenEmptied,
+        skipRunningProcessConfirm: command.bulk,
+        retireSession: command.retireSession
+      })
     if (tab.contentType === 'terminal' || command.bulk) {
       close()
     } else {

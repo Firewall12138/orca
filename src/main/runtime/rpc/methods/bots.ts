@@ -49,6 +49,7 @@ import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 import { botShareScopeOf, emptyChatReusableBy } from '../../../bots/team-share/bot-share-chats'
 import { startBotShareSession } from '../../../bots/team-share/bot-share-session-start'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
+import { filterVisibleBoardBots } from '../../../../shared/orchestration-board/orchestration-bot-visibility-bridge'
 
 /** New Home Chat: from Orca, a script, or the bot's own Home Chat, whatever started its turn. */
 async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
@@ -88,13 +89,14 @@ export const BOT_METHODS = [
     handler: async (_params, context) => {
       const { runtime } = context
       const listing = runtime.bots.listing()
+      const visibleBots = filterVisibleBoardBots(listing.bots)
       const share = botShareScopedView(context)
       const scope = botShareScopeOf(context)
       const legacy = needsLegacyBotCounts(context)
       if (share && scope) {
         // None of this host's own state; the teammate's own Needs you count.
         return {
-          bots: share['bots.list'](listing.bots),
+          bots: share['bots.list'](visibleBots),
           botsEnabled: listing.botsEnabled,
           ...(await listedNeedsYouFacts(runtime, { legacy, teammate: scope }))
         }
@@ -105,14 +107,14 @@ export const BOT_METHODS = [
       return {
         ...listing,
         // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
-        bots: listing.bots.map((bot) => ({
+        bots: visibleBots.map((bot) => ({
           ...bot,
           itemsSeen: itemsSeenForViewer(viewer, bot),
           itemActivityMarks: bot.itemActivityMarks ?? {}
         })),
         // The host's Bot options, so a phone lists its bots as this sidebar does.
         botSidebarView: normalizeBotSidebarView(runtime.getUIState().botSidebarView),
-        ...(listing.bots.length > 0 ? await listedBotsFacts(runtime, legacy) : {}),
+        ...(visibleBots.length > 0 ? await listedBotsFacts(runtime, legacy) : {}),
         ...(webhooks ? { webhooks: webhooks.advertised() } : {}),
         ...(runtime.getConnectorCloud()?.botListFacts() ?? {
           threadReplies: false,
@@ -138,7 +140,8 @@ export const BOT_METHODS = [
       // A session id names a chat only on its own host, so a paired client's claim names none.
       const sid = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
       const caller = sid ? botOfSession(runtime.bots, sid) : null
-      const records = runtime.bots.list()
+      const records = filterVisibleBoardBots(runtime.bots.list())
+      const visibleIds = new Set(records.map((record) => record.id))
       // A paired client reads each server itself, so only a host's own callers fan out.
       const paired =
         params.allComputers && context.pairedDeviceId === undefined
@@ -147,7 +150,7 @@ export const BOT_METHODS = [
               return rosters
             })
           : null
-      const roster = await runtime.bots.roster()
+      const roster = (await runtime.bots.roster()).filter((entry) => visibleIds.has(entry.id))
       if (
         !params.withoutChats &&
         roster.some((rosterEntry) => records.some((record) => record.id === rosterEntry.id))

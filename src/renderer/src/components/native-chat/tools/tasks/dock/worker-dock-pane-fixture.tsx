@@ -236,6 +236,7 @@ export function workerDockFixturePane(
     goal?: React.ReactNode
     find?: FixtureOverlay
     queued?: number
+    boardRelay?: { worktreeId: string; sessionId: string }
     promptReplacesComposer?: boolean
     /** The real message box in place of the stand-in. */
     composer?: React.ReactNode
@@ -279,7 +280,11 @@ export function workerDockFixturePane(
         {prompt ? null : more.goal}
         {prompt ? (more.promptCard ?? <FixtureQuestionCard />) : null}
         {sections === 'queue' || sections === 'both' ? (
-          <NativeChatQueuedMessageList controller={queue(more.queued ?? 1)} chatWorktreeId={null} />
+          <NativeChatQueuedMessageList
+            controller={queue(more.queued ?? 1)}
+            chatWorktreeId={more.boardRelay?.worktreeId ?? null}
+            chatSessionId={more.boardRelay?.sessionId}
+          />
         ) : null}
         {prompt && more.promptReplacesComposer ? null : more.composer ? (
           more.composer

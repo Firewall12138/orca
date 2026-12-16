@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import type {
   BigTaskItem,
@@ -6,17 +6,17 @@ import type {
   SubtaskItem,
   SubtaskStatus
 } from '../../../../shared/orchestration-board/orchestration-board-types'
+import { collectSubtaskChainStacks } from '../../../../shared/orchestration-board/orchestration-subtask-chain'
 import { BigTaskHeaderCard } from './BigTaskHeaderCard'
-import { SubtaskCard } from './SubtaskCard'
+import { SubtaskStackCard } from './SubtaskStackCard'
 
-export type BoardColumnKey = 'waiting' | 'running' | 'attention' | 'reviewing' | 'done'
+export type BoardColumnKey = 'running' | 'attention' | 'reviewing' | 'done'
 
 export const BOARD_COLUMNS: readonly {
   key: BoardColumnKey
   label: string
   targetStatus: SubtaskStatus
 }[] = [
-  { key: 'waiting', label: '等待中', targetStatus: 'waiting' },
   { key: 'running', label: '进行中', targetStatus: 'running' },
   { key: 'attention', label: '需我介入', targetStatus: 'awaiting_reply' },
   { key: 'reviewing', label: '待验收', targetStatus: 'reviewing' },
@@ -27,6 +27,9 @@ function columnKeyForSubtask(status: SubtaskStatus): BoardColumnKey {
   if (status === 'awaiting_reply' || status === 'blocked') {
     return 'attention'
   }
+  if (status === 'waiting') {
+    return 'running'
+  }
   return status
 }
 
@@ -34,13 +37,17 @@ type BigTaskRowProps = {
   bigTask: BigTaskItem
   subtasks: readonly SubtaskItem[]
   externalWaitsBySubtaskId: ReadonlyMap<string, ExternalWaitItem>
+  gridTemplateColumns: string
   dense?: boolean
   hideDoneColumn?: boolean
-  onRenameBigTask: (bigTaskId: string, title: string) => void
+  onSelectBigTask: (bigTask: BigTaskItem) => void
   onQuickAddSubtask: (bigTask: BigTaskItem) => void
   onSelectSubtask: (subtask: SubtaskItem) => void
   onOpenSession: (subtask: SubtaskItem) => void
-  onTriggerUrgent: (subtask: SubtaskItem) => void
+  activities?: ReadonlyMap<string, string>
+  onStartSubtask: (subtask: SubtaskItem) => void
+  onTriggerUrgent: (subtask: SubtaskItem, instructionId?: string) => void
+  onQueueAfterSubtask?: (anchor: SubtaskItem) => void
   onMoveSubtaskToColumn: (subtaskId: string, bigTaskId: string, status: SubtaskStatus) => void
   onDropBigTask: (
     sourceBigTaskId: string,
@@ -58,13 +65,17 @@ export function BigTaskRow({
   bigTask,
   subtasks,
   externalWaitsBySubtaskId,
+  gridTemplateColumns,
   dense = false,
   hideDoneColumn = false,
-  onRenameBigTask,
+  onSelectBigTask,
   onQuickAddSubtask,
   onSelectSubtask,
   onOpenSession,
+  activities,
+  onStartSubtask,
   onTriggerUrgent,
+  onQueueAfterSubtask,
   onMoveSubtaskToColumn,
   onDropBigTask,
   onDropSubtaskOnBigTask,
@@ -77,7 +88,10 @@ export function BigTaskRow({
   const [hoveredCol, setHoveredCol] = useState<BoardColumnKey | null>(null)
   const columns = hideDoneColumn ? BOARD_COLUMNS.filter((col) => col.key !== 'done') : BOARD_COLUMNS
 
-  const seqBySubtaskId = new Map(subtasks.map((sub) => [sub.id, sub.seq]))
+  const stacks = useMemo(() => collectSubtaskChainStacks(subtasks, [bigTask]), [subtasks, bigTask])
+  const hasIdlePersistentSlot = bigTask.slots.some(
+    (slot) => slot.kind === 'persistent' && !slot.busySubtaskId
+  )
 
   const resolveRowDropZone = (
     event: React.DragEvent<HTMLDivElement>
@@ -124,11 +138,9 @@ export function BigTaskRow({
           }
         }
       }}
+      style={{ gridTemplateColumns }}
       className={cn(
         'relative grid rounded-xl border border-border/70 bg-muted/20 transition-colors',
-        hideDoneColumn
-          ? 'grid-cols-[188px_repeat(4,minmax(124px,1fr))]'
-          : 'grid-cols-[188px_repeat(5,minmax(124px,1fr))]',
         dense ? 'gap-1.5 p-1.5' : 'gap-2 p-2',
         rowDropZone === 'merge' && 'border-ring bg-accent/35 ring-1 ring-ring'
       )}
@@ -142,8 +154,9 @@ export function BigTaskRow({
 
       <BigTaskHeaderCard
         bigTask={bigTask}
-        seqBySubtaskId={seqBySubtaskId}
-        onRenameBigTask={onRenameBigTask}
+        subtasks={subtasks}
+        dense={dense}
+        onSelectBigTask={onSelectBigTask}
         onQuickAddSubtask={onQuickAddSubtask}
         onHighlightMerge={(active) => setRowDropZone(active ? 'merge' : null)}
         onDropSubtaskOnBigTask={onDropSubtaskOnBigTask}
@@ -151,9 +164,11 @@ export function BigTaskRow({
       />
 
       {columns.map((col) => {
-        const colSubtasks = subtasks
-          .filter((item) => columnKeyForSubtask(item.status) === col.key)
-          .sort((a, b) => a.queueOrder - b.queueOrder || b.updatedAt - a.updatedAt)
+        const colStacks = stacks
+          .filter((stack) => columnKeyForSubtask(stack.head.status) === col.key)
+          .sort(
+            (a, b) => a.head.queueOrder - b.head.queueOrder || b.head.updatedAt - a.head.updatedAt
+          )
 
         return (
           <div
@@ -190,15 +205,19 @@ export function BigTaskRow({
               hoveredCol === col.key && 'border-ring bg-accent/35'
             )}
           >
-            {colSubtasks.map((subtask) => (
-              <SubtaskCard
-                key={subtask.id}
-                subtask={subtask}
+            {colStacks.map((stack) => (
+              <SubtaskStackCard
+                key={stack.head.id}
+                stack={stack}
+                activity={activities?.get(stack.head.id)}
+                hasIdlePersistentSlot={hasIdlePersistentSlot}
                 dense={dense}
-                externalWait={externalWaitsBySubtaskId.get(subtask.id)}
+                externalWaitsBySubtaskId={externalWaitsBySubtaskId}
                 onSelect={onSelectSubtask}
                 onOpenSession={onOpenSession}
+                onStartSubtask={onStartSubtask}
                 onTriggerUrgent={onTriggerUrgent}
+                onQueueAfterSubtask={onQueueAfterSubtask}
                 onDragStartCard={() => onDragStateChange(true)}
                 onDragEndCard={() => onDragStateChange(false)}
                 onDropOnSubtask={(target, event) => {

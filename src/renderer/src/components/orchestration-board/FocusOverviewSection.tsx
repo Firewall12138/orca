@@ -1,4 +1,4 @@
-import { Check, Clock, ExternalLink, Inbox } from 'lucide-react'
+import { Check, Clock, ListCollapse, Inbox } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import type {
@@ -92,15 +92,17 @@ export function FocusOverviewSection({
               {section.items.map((task) => (
                 <div
                   key={task.id}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2"
+                  className="flex items-start justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2"
                 >
                   <button
                     type="button"
-                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                    onClick={() => onSelectSubtask(task)}
+                    className="flex min-w-0 flex-1 items-start gap-2 text-left"
+                    onClick={() => onOpenSession(task)}
                   >
-                    <span className="font-mono text-2xs text-muted-foreground">#{task.seq}</span>
-                    <span className="truncate text-xs font-medium text-foreground">
+                    <span className="mt-0.5 shrink-0 font-mono text-2xs text-muted-foreground">
+                      #{task.seq}
+                    </span>
+                    <span className="min-w-0 flex-1 break-words text-xs font-medium leading-4 text-foreground">
                       {task.title}
                     </span>
                     <Badge variant="compactMuted" className="shrink-0">
@@ -112,19 +114,22 @@ export function FocusOverviewSection({
                       type="button"
                       variant="ghost"
                       size="xs"
-                      onClick={() => onOpenSession(task)}
+                      onClick={() => onSelectSubtask(task)}
                     >
-                      <ExternalLink className="size-3" />
-                      打开对话
+                      <ListCollapse className="size-3" />
+                      详情
                     </Button>
                     <Button
                       type="button"
                       variant="secondary"
                       size="xs"
+                      disabled={Boolean(
+                        task.pendingInstructions?.length && task.status !== 'reviewing'
+                      )}
                       onClick={() => void onCompleteSubtask(task.id)}
                     >
                       <Check className="size-3" />
-                      确认完成
+                      {task.pendingInstructions?.length ? '确认本轮并接力' : '确认完成'}
                     </Button>
                   </div>
                 </div>

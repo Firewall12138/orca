@@ -144,14 +144,30 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg?.type === 'orca_popup_status') {
     const host = resolveHostFromUrl(typeof msg.url === 'string' ? msg.url : '')
+    const flow = typeof msg.tabId === 'number' ? cdp.flow.getStatus(msg.tabId) : null
     sendResponse({
       connected: transport.isConnected(),
       attachedCount: cdp.getAttachedTabIds().length,
       sessionCount: groups.listSessions().length,
       host,
-      policyAction: host ? evaluateCachedPolicy(host) : undefined
+      policyAction: host ? evaluateCachedPolicy(host) : undefined,
+      flowRecording: flow?.recording ?? false,
+      flowCapturedCount: flow?.session?.capturedCount ?? 0
     })
     return false
+  }
+  if (msg?.type === 'orca_toggle_flow_record' && typeof msg.tabId === 'number') {
+    const tabId = msg.tabId
+    const active = cdp.flow.getStatus(tabId).recording
+    const action = active
+      ? Promise.resolve(cdp.stopFlowRecording(tabId, 'popup_stopped'))
+      : cdp.startFlowRecording(tabId, { name: 'Popup Recording', clearPrevious: false })
+    void action
+      .then(() => sendResponse({ ok: true, flowRecording: cdp.flow.getStatus(tabId).recording }))
+      .catch((error) =>
+        sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) })
+      )
+    return true
   }
   if (
     msg?.type === 'orca_set_domain_policy' &&

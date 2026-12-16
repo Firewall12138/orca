@@ -29,6 +29,8 @@ import { getCompactAgentLineOrder } from './worktree-card-compact-agent-line-ord
 import type { ProgramStatusPresentation } from '../../../../../../shared/program-status/presentation'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIsChatTabHidden } from '@/lib/agent-session/hidden-chat-tab-views'
+import { WorktreeAgentRowDeleteButton } from './WorktreeAgentRowDeleteButton'
 
 function getCompactAgentPrimary(
   agent: DashboardAgentRowData,
@@ -154,6 +156,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   const primary = getCompactAgentPrimary(agent, conversationName)
   const forkNamed = forked && conversationName !== null
   const isLineageChild = agent.lineage?.depth === 1
+  const isViewHidden = useIsChatTabHidden(agent.tab.id, agent.activationPaneKey)
   // Hold assistant text per positive turn clock; derive during render so a discarded render cannot cache a message
   // and the hold is never one commit behind the message it replaces.
   const turn = agent.entry.stateStartedAt
@@ -175,7 +178,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     forkNamed && text === primary ? forkMarkedNameText(t, text) : text
   const shownNode = (text: string): React.ReactNode =>
     forkNamed && text === primary ? <ForkMarkedName name={text} /> : text
-  const rowTitle = `${shownText(leadingText)}${trailingText ? ` - ${shownText(trailingText)}` : ''}`
+  const rowTitle = `${shownText(leadingText)}${trailingText ? ` - ${shownText(trailingText)}` : ''}${isViewHidden ? '（窗口已收起，点击重新打开）' : ''}`
   const model = agent.entry.model?.trim() ?? ''
   const shortTime = getCompactAgentTime(agent, now, intlLocale)
   const cacheTimer = usePromptCacheCountdownForPane(agent.paneKey, cacheTimerActive)
@@ -313,6 +316,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
       ) : (
         timestamp
       )}
+      <WorktreeAgentRowDeleteButton agent={agent} disabled={Boolean(sendTargetStatus)} />
     </>
   )
 
@@ -326,6 +330,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
         isLineageChild && 'worktree-agent-lineage-child-row',
         'flex h-6 items-center gap-1',
         highlighted && 'bg-worktree-sidebar-accent',
+        isViewHidden && !highlighted && 'opacity-70',
         sendTargetStatus === 'sending' && 'cursor-progress opacity-75',
         sendTargetStatus === 'disabled' && 'cursor-default opacity-60'
       )}
