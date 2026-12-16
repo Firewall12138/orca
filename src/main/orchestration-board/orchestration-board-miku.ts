@@ -75,6 +75,10 @@ export type MikuDispatcherDeps = {
     gumiHint?: GumiPreTriageHint | null
     now?: number
   }) => Promise<StrongTriageDecision | null>
+  /** Set true in unit tests to skip background fast-LLM title refinement. */
+  skipLabelRefine?: boolean
+  /** Optional runtime for binding intake Bot memory loop during label refinement. */
+  runtime?: OrcaRuntimeService
 }
 
 export async function executeMikuDispatch(
@@ -298,7 +302,8 @@ export async function dispatchToMiku(
       sendToExistingSession: (req) => sendPromptToStructuredSession(runtime, req),
       emitLaunchSubtask: broadcastLaunchSubtask,
       mikuRoutesDir: boardMikuRoutesDir(),
-      runStrongTriage: runStrongSingleShotTriage
+      runStrongTriage: runStrongSingleShotTriage,
+      runtime
     },
     input
   )

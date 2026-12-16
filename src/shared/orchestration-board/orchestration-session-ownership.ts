@@ -238,7 +238,8 @@ export function releaseSlotForReview(
               ? {
                   ...s,
                   busySubtaskId: null,
-                  tabId: liveTabId ?? s.tabId,
+                  sessionId: null,
+                  tabId: null,
                   lastUsedAt: now
                 }
               : s

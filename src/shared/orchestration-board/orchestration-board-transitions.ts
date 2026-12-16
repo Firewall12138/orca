@@ -31,7 +31,9 @@ export function releaseSubtaskSlotInBigTasks(
     const nextSlots = bt.slots
       .filter((slot) => !(slot.kind === 'temporary' && slot.busySubtaskId === subtaskId))
       .map((slot) =>
-        slot.busySubtaskId === subtaskId ? { ...slot, busySubtaskId: null, lastUsedAt: now } : slot
+        slot.busySubtaskId === subtaskId
+          ? { ...slot, busySubtaskId: null, sessionId: null, tabId: null, lastUsedAt: now }
+          : slot
       )
     return { ...bt, slots: nextSlots, updatedAt: now }
   })

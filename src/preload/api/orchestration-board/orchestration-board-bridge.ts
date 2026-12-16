@@ -33,6 +33,7 @@ export const orchestrationBoardApi = {
   removeVocaloidPresetBots: (deleteFolder) =>
     ipcRenderer.invoke('orchestrationBoard:removeVocaloidPresetBots', deleteFolder),
   setBotCapabilities: (input) => ipcRenderer.invoke('orchestrationBoard:setBotCapabilities', input),
+  refineTaskLabels: (input) => ipcRenderer.invoke('orchestrationBoard:refineTaskLabels', input),
   sendToSession: (input) => ipcRenderer.invoke('orchestrationBoard:sendToSession', input),
   readSessionLastReply: (sessionId) =>
     ipcRenderer.invoke('orchestrationBoard:readSessionLastReply', sessionId),

@@ -16,6 +16,10 @@ import {
   cleanGumiInline,
   recordGumiRoutingMemory
 } from './orchestration-board-gumi-memory'
+import {
+  diffManualNamingCorrections,
+  recordGumiNamingCorrection
+} from './orchestration-board-gumi-naming'
 
 export type GumiRoutingFeedbackKind = 'accepted' | 'corrected' | 'manual' | 'deleted'
 
@@ -257,6 +261,9 @@ export function installGumiFeedbackWatcher(
   const recordedResolution = new Map<string, string>()
 
   store.onChanged((next, prev) => {
+    for (const correction of diffManualNamingCorrections(prev, next)) {
+      void recordGumiNamingCorrection(correction, { runtime }).catch(() => undefined)
+    }
     const events = diffStagingCardFeedback(prev, next)
     for (const event of events) {
       const dedupeKey = `${event.kind}:${event.actualReqId ?? 'deleted'}`

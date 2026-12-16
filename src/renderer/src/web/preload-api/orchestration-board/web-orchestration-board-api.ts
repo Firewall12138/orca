@@ -93,6 +93,7 @@ export function createWebOrchestrationBoardApi(): PreloadApi['orchestrationBoard
         injectedCapabilities: [],
         error: '桌面端可用'
       }),
+    refineTaskLabels: () => Promise.resolve({ accepted: false }),
     sendToSession: (input) =>
       Promise.resolve({ ok: false, sessionId: input.sessionId, error: '桌面端可用' }),
     readSessionLastReply: () => Promise.resolve(null),

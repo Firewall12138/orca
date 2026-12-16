@@ -75,7 +75,7 @@ export function findGumiBot(runtime?: OrcaRuntimeService): Bot | null {
   return list.find((bot) => bot.name.trim().toLowerCase() === 'gumi') ?? null
 }
 
-function shouldSkipUnboundGumiDiskWrite(
+export function shouldSkipUnboundGumiDiskWrite(
   runtime?: OrcaRuntimeService,
   overrideDir?: string
 ): boolean {
@@ -195,7 +195,11 @@ export async function readGumiMemoryHints(options?: {
   // Put corrections first, then explicit routing rules, then general owner facts; newest first within each tier.
   const ranked = [...facts].sort((a, b) => {
     const score = (text: string) =>
-      text.startsWith('[分拣纠偏]') ? 0 : text.startsWith('[分拣规则]') ? 1 : 2
+      text.startsWith('[分拣纠偏]') || text.startsWith('[命名纠偏]')
+        ? 0
+        : text.startsWith('[分拣规则]')
+          ? 1
+          : 2
     const diff = score(a.text) - score(b.text)
     return diff !== 0 ? diff : a.line - b.line
   })

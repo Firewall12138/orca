@@ -18,6 +18,7 @@ import {
   healOrphanedBusySlots
 } from '../../shared/orchestration-board/orchestration-session-ownership'
 import { healLegacyMergedBigTasks } from '../../shared/orchestration-board/orchestration-board-archive'
+import { healSharedSessionSubtasks } from '../../shared/orchestration-board/orchestration-shared-session-heal'
 import { ensureBoardRoutingProfiles } from '../../shared/orchestration-board/orchestration-routing-profile'
 import { pruneStaleMergeSuggestions } from '../../shared/orchestration-board/orchestration-merge-advisor'
 import type {
@@ -182,18 +183,17 @@ class OrchestrationBoardStore {
       loaded = createInitialOrchestrationBoardState()
     }
     const now = Date.now()
-    const healed = pruneStaleMergeSuggestions(
-      ensureBoardRoutingProfiles(
-        healLegacyMergedBigTasks(
-          healDuplicateRunningSessionOwners(
-            healGhostRunningSubtasks(healOrphanedBusySlots(loaded, now), now, 0),
-            now
-          ),
+    const sharedHealed = healSharedSessionSubtasks(
+      healLegacyMergedBigTasks(
+        healDuplicateRunningSessionOwners(
+          healGhostRunningSubtasks(healOrphanedBusySlots(loaded, now), now, 0),
           now
         ),
         now
-      )
-    )
+      ),
+      now
+    ).state
+    const healed = pruneStaleMergeSuggestions(ensureBoardRoutingProfiles(sharedHealed, now))
     if (healed !== loaded) {
       await this.persist(healed)
     }

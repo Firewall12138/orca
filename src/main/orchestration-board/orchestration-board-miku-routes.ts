@@ -1,5 +1,3 @@
-import { mkdir, readdir, readFile, unlink } from 'node:fs/promises'
-import { join } from 'node:path'
 import { assembleSubtaskLaunchPrompt } from '../../shared/orchestration-board/orchestration-board-prompt'
 import type {
   BigTaskTopology,
@@ -20,10 +18,10 @@ import {
 } from '../../shared/orchestration-board/orchestration-routing-profile'
 import { enqueueSubtaskInBigTask } from '../../shared/orchestration-board/orchestration-slot-scheduler'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { broadcastLaunchSubtask, dispatchToMiku } from './orchestration-board-miku'
+import { scheduleTaskLabelRefinement } from './orchestration-board-label-refiner'
+import { dispatchToMiku } from './orchestration-board-miku'
 import { createOrAdoptBigTaskForRequirement } from './orchestration-board-miku-helpers'
-import { sendPromptToStructuredSession } from './orchestration-board-session-delivery'
-import { boardMikuRoutesDir, orchestrationBoardStore } from './orchestration-board-store'
+export { installMikuRouteWatcher } from './orchestration-board-miku-route-watcher'
 
 export type MikuRouteDecision = {
   stagingCardId: string
@@ -50,6 +48,7 @@ export type MikuRouteProcessorDeps = {
   }) => Promise<{ ok: boolean; error?: string }>
   emitLaunchSubtask: (subtaskId: string) => void
   onFeishuRouteApplied?: (origin: FeishuMessageOrigin, text: string) => Promise<unknown>
+  runtime?: OrcaRuntimeService
 }
 
 /** Apply a routing JSON dropped by Miku into miku-routes/: enqueue staging card and deliver into slot. */
@@ -111,15 +110,29 @@ export async function applyMikuRouteDecision(
           deps.emitLaunchSubtask(appended.subtask.id)
         }
       }
+      const target = [req?.name, targetBt.title].filter(Boolean).join(' / ')
+      const tail = deliveredInMain
+        ? '，已投递至原会话'
+        : appended.reusedSlot
+          ? '，等待启动确认'
+          : '（排队中）'
       if (card.feishuOrigin && deps.onFeishuRouteApplied) {
-        const target = [req?.name, targetBt.title].filter(Boolean).join(' / ')
         void deps
           .onFeishuRouteApplied(
             card.feishuOrigin,
-            `Miku 已完成识别，已追加至「${target || '默认需求'}」任务 #${appended.subtask.seq}${deliveredInMain ? '，已投递至原会话' : appended.reusedSlot ? '，等待启动确认' : '（排队中）'}。`
+            `Miku 已完成识别，已追加至「${target || '默认需求'}」任务 #${appended.subtask.seq}${tail}。`
           )
           .catch(() => undefined)
       }
+      scheduleTaskLabelRefinement(
+        {
+          mode: 'subtask_and_big_task',
+          bigTaskId: targetBt.id,
+          subtaskId: appended.subtask.id,
+          newInstruction: card.body || card.title
+        },
+        deps.runtime
+      )
       return { ok: true, subtaskId: appended.subtask.id, deliveredInMain }
     }
   }
@@ -212,15 +225,26 @@ export async function applyMikuRouteDecision(
       deps.emitLaunchSubtask(subtask.id)
     }
   }
+  const target = [req?.name, targetBt.title].filter(Boolean).join(' / ')
+  const prefix = createdBigTask ? 'Miku 已完成识别并新建大任务，归入' : 'Miku 已完成识别，已归入'
   if (card.feishuOrigin && deps.onFeishuRouteApplied) {
-    const target = [req?.name, targetBt.title].filter(Boolean).join(' / ')
-    const prefix = createdBigTask ? 'Miku 已完成识别并新建大任务，归入' : 'Miku 已完成识别，已归入'
     void deps
       .onFeishuRouteApplied(
         card.feishuOrigin,
         `${prefix}「${target || '默认需求'}」任务 #${subtask.seq}${reusedSlot ? '，等待启动确认' : '（排队中）'}。`
       )
       .catch(() => undefined)
+  }
+  if (!ephemeral) {
+    scheduleTaskLabelRefinement(
+      {
+        mode: 'big_task_only',
+        bigTaskId: targetBt.id,
+        subtaskId: subtask.id,
+        newInstruction: card.body || cleanTitle
+      },
+      deps.runtime
+    )
   }
   return { ok: true, subtaskId: subtask.id, deliveredInMain }
 }
@@ -240,56 +264,4 @@ export function dispatchStagingCardToMiku(
     gumiHint: card.suggestion ? { ...card.suggestion, summary: card.summary } : null,
     emitLaunchEvent: true
   })
-}
-
-let routeWatcherTimer: NodeJS.Timeout | null = null
-let processingRoutes = false
-
-export function installMikuRouteWatcher(
-  runtime?: OrcaRuntimeService,
-  options?: { replyToFeishu?: (origin: FeishuMessageOrigin, text: string) => Promise<unknown> }
-): void {
-  if (routeWatcherTimer) {
-    return
-  }
-  const scan = async () => {
-    if (processingRoutes) {
-      return
-    }
-    processingRoutes = true
-    try {
-      const dir = boardMikuRoutesDir()
-      await mkdir(dir, { recursive: true })
-      const files = (await readdir(dir)).filter((name) => name.endsWith('.json'))
-      for (const file of files) {
-        const fullPath = join(dir, file)
-        try {
-          const raw = await readFile(fullPath, 'utf8')
-          const decision = JSON.parse(raw) as MikuRouteDecision
-          if (decision && typeof decision.stagingCardId === 'string') {
-            await applyMikuRouteDecision(
-              {
-                getState: () => orchestrationBoardStore.getState(),
-                replaceState: (next) => orchestrationBoardStore.replaceState(next),
-                sendToExistingSession: (req) => sendPromptToStructuredSession(runtime, req),
-                emitLaunchSubtask: broadcastLaunchSubtask,
-                onFeishuRouteApplied: options?.replyToFeishu
-              },
-              decision
-            )
-          }
-          await unlink(fullPath).catch(() => undefined)
-        } catch {
-          // A partial file or revision conflict can be retried while the staging card exists.
-          continue
-        }
-      }
-    } catch {
-      // Ignore transient filesystem errors during polling.
-    } finally {
-      processingRoutes = false
-    }
-  }
-  void scan()
-  routeWatcherTimer = setInterval(() => void scan(), 1000)
 }

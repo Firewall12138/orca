@@ -70,12 +70,19 @@ export function SubtaskCard({
   const run = subtask.runs.find((item) => item.id === subtask.activeRunId) ?? subtask.runs.at(-1)
   const hasSession = Boolean(run?.sessionId || run?.tabId)
   const open = () => (hasSession ? onOpenSession(subtask) : onSelect(subtask))
+  const rawScope = subtask.routingProfile?.scopeSummary?.trim()
+  const usefulScope =
+    rawScope &&
+    rawScope !== subtask.title.trim() &&
+    !subtask.title.trim().startsWith(rawScope.slice(0, 12))
+      ? rawScope
+      : undefined
   const preview =
     subtask.status === 'running'
       ? (activity ?? run?.instruction?.title ?? '等待会话反馈')
       : subtask.status === 'waiting'
         ? '排队中 · 尚未执行'
-        : subtask.question?.prompt
+        : (subtask.question?.prompt ?? usefulScope)
   const hasTrailingBadge = Boolean(
     externalWait || stackBadgeCount > 0 || subtask.status === 'waiting'
   )

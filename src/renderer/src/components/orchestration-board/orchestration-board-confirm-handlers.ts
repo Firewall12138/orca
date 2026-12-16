@@ -124,6 +124,13 @@ export function buildBoardDragConfirmHandlers(
         confirmLabel: '确认合并大任务',
         onConfirm: async ({ note, attachments }) => {
           await ctrl.mergeBigTasks({ sourceId, targetId, reason: note, attachments })
+          void window.api.orchestrationBoard
+            .refineTaskLabels({
+              mode: 'big_task_only',
+              bigTaskId: targetId,
+              newInstruction: `合并大任务「${source.title}」：${note || ''}`
+            })
+            .catch(() => undefined)
           toast.success(`已合并大任务至「${target.title}」，Teto 正在后台融合定论并同步 L2`)
         }
       })
@@ -148,6 +155,13 @@ export function buildBoardDragConfirmHandlers(
             reason: note,
             attachments
           })
+          void window.api.orchestrationBoard
+            .refineTaskLabels({
+              mode: 'big_task_only',
+              bigTaskId: targetBigTask.id,
+              newInstruction: `吸收 #${sub.seq}「${sub.title}」：${note || ''}`
+            })
+            .catch(() => undefined)
           toast.success(`已吸收 #${sub.seq} 至「${targetBigTask.title}」，Teto 正在后台提炼定论`)
         }
       })
@@ -196,6 +210,14 @@ export function buildBoardDragConfirmHandlers(
             reason: note,
             attachments
           })
+          void window.api.orchestrationBoard
+            .refineTaskLabels({
+              mode: 'subtask_and_big_task',
+              bigTaskId: target.bigTaskId,
+              subtaskId: target.id,
+              newInstruction: `合流 #${source.seq}「${source.title}」：${note || source.notes.slice(0, 200)}`
+            })
+            .catch(() => undefined)
           const details = [
             outcome?.closedSourceTab ? `已关闭 #${source.seq} 旧对话` : null,
             outcome?.injectedIntoTarget

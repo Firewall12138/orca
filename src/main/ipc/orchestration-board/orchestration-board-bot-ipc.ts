@@ -3,6 +3,10 @@ import type { BotCapabilityRole } from '../../../shared/orchestration-board/orch
 import { normalizeOrchestrationBotConfig } from '../../../shared/orchestration-board/orchestration-bot-config'
 import { updateBotCapabilities } from '../../orchestration-board/orchestration-board-bot-capabilities'
 import {
+  scheduleTaskLabelRefinement,
+  type TaskLabelRefineRequest
+} from '../../orchestration-board/orchestration-board-label-refiner'
+import {
   removeVocaloidPresetBots,
   setVocaloidExpansionBots,
   setVocaloidPresetEnabled,
@@ -62,5 +66,8 @@ export function registerOrchestrationBoardBotHandlers(runtime?: OrcaRuntimeServi
   )
   ipcMain.handle('orchestrationBoard:provisionVocaloidBots', (_event, overwriteSouls = false) =>
     provisionVocaloidBots(runtime?.bots, { overwriteSouls })
+  )
+  ipcMain.handle('orchestrationBoard:refineTaskLabels', (_event, input: TaskLabelRefineRequest) =>
+    scheduleTaskLabelRefinement(input, runtime)
   )
 }

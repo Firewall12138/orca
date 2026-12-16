@@ -106,6 +106,12 @@ export type OrchestrationBoardApi = {
     botId: string
     capabilities: BotCapabilityRole[]
   }) => Promise<BotCapabilityUpdateResult>
+  refineTaskLabels: (input: {
+    mode: 'subtask_and_big_task' | 'big_task_only'
+    bigTaskId: string
+    subtaskId?: string | null
+    newInstruction?: string
+  }) => Promise<{ accepted: boolean }>
   sendToSession: (input: {
     sessionId: string
     prompt: string
