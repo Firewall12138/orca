@@ -1,9 +1,9 @@
+import { finishAcpHistoryWrites } from './acp-history-write-batches'
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
 } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { JournalLifecycleIdentityMutationInput } from '../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import { isHistoricalProviderTimelineItem } from '../../native-chat/agent-session-timeline/provider-timeline-history'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
@@ -12,10 +12,7 @@ import {
   runHistoryCatchUp,
   type HistoryCatchUpBatchEntry
 } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
-import {
-  HISTORY_CATCH_UP_MAX_IMPORT_BYTES,
-  createHistoryCatchUpBatches
-} from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
+import { HISTORY_CATCH_UP_MAX_IMPORT_BYTES } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { acpNativeFollowupItems } from './acp-history-native-followups'
 import {
@@ -279,40 +276,10 @@ export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<
           await yieldTurn()
         }
       }
-      const batches = createHistoryCatchUpBatches(() => {})
-      for (let index = 0; index < writes.length; index++) {
-        check()
-        const current = writes[index]!
-        const next = writes[index + 1]
-        const turn =
-          current.entry.mutation.kind === 'item'
-            ? readAgentJournalTurn(current.entry.mutation.body)
-            : null
-        const pairNext =
-          turn !== null &&
-          next !== undefined &&
-          next.entry.mutation.kind === 'item' &&
-          (turn.userItemId === current.key
-            ? next.entry.mutation.turnScope.kind === 'turn' &&
-              next.entry.mutation.turnScope.turnItemId === current.key
-            : turn.userItemId === next.key)
-        if (pairNext) {
-          batches.pushGroup([current.entry, next.entry])
-          index++
-        } else if (current.entry.expected) {
-          batches.revise(current.entry.mutation, current.entry.expected)
-        } else {
-          batches.push(current.entry.mutation)
-        }
-        await batches.pause()
-      }
-      check()
-      return batches.size
-        ? await batches.finish('acp-history-import', [
-            baseline.physicalCursor.epoch,
-            input.providerSessionId
-          ])
-        : null
+      return await finishAcpHistoryWrites(writes, check, [
+        baseline.physicalCursor.epoch,
+        input.providerSessionId
+      ])
     }
   })
 }

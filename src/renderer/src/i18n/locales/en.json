@@ -25607,9 +25607,7 @@
         "queued": "Queue next",
         "label": "Board queue",
         "paused": "Queue paused",
-        "inChat": "Managed in chat",
         "fork": "Run separately",
-        "task": "Board task",
         "add": "Add"
       },
       "modelDescriptions": {},
@@ -30043,7 +30041,9 @@
       "pageSearch": "Search this page",
       "editorNavigateBack": "Navigate back",
       "editorNavigateForward": "Navigate forward",
-      "editorGoToSymbolInWorkspace": "Go to symbol in workspace"
+      "editorGoToSymbolInWorkspace": "Go to symbol in workspace",
+      "orchestrationBoardToggle": "Toggle orchestration board",
+      "orchestrationInboxToggle": "Toggle orchestration inbox"
     },
     "group": {
       "global": "Global",

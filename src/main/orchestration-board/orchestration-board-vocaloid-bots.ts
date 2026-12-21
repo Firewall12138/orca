@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { TUI_AGENT_AUTO_PICK_ORDER } from '../../shared/agent-launch/catalog/tui-agent-selection'
+import { listedAgentIds } from '../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { BOT_AGENTS } from '../../shared/bots/bot-agents'
 import type { BotAgent } from '../../shared/bot-types'
 import { botFolderName } from '../../shared/bots/bot-folder-name'
@@ -68,7 +68,7 @@ export function resolveVocaloidSpecTarget(
     return { agent: desiredAgent, launch: desiredLaunch }
   }
   const fallback =
-    TUI_AGENT_AUTO_PICK_ORDER.find(
+    listedAgentIds({ detected: installedAgents }).find(
       (candidate) => BOT_AGENT_SET.has(candidate) && installedAgents.has(candidate)
     ) ?? BOT_AGENTS.find((candidate) => installedAgents.has(candidate))
   if (fallback) {

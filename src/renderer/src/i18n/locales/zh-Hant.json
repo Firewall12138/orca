@@ -25566,9 +25566,7 @@
         "queued": "接力排隊",
         "label": "看板接力佇列",
         "paused": "接力暫停",
-        "inChat": "在對話中管理",
         "fork": "加急",
-        "task": "看板任務",
         "add": "接力"
       },
       "modelDescriptions": {},

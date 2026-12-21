@@ -11,7 +11,7 @@ export function useNativeChatChromeTabSelection({
   onDraftChange
 }: {
   textareaRef: RefObject<NativeChatComposerInput | null>
-  editorDraftRef: RefObject<string>
+  editorDraftRef: RefObject<string | null>
   onDraftChange: NativeChatComposerFieldProps['onDraftChange']
 }) {
   return useLatestHandler((tab: ChromeBridgeTabInfo) => {

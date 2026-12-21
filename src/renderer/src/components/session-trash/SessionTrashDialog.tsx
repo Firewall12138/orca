@@ -41,6 +41,7 @@ function KindIcon({ kind }: { kind: SessionTrashItemKind }): React.JSX.Element {
       return <FileCode className="size-3.5 shrink-0 text-muted-foreground" />
     case 'terminal':
       return <Terminal className="size-3.5 shrink-0 text-muted-foreground" />
+    case 'agent-session':
     default:
       return <MessageSquare className="size-3.5 shrink-0 text-muted-foreground" />
   }
