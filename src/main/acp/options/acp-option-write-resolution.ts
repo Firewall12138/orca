@@ -1,3 +1,4 @@
+import { stripVariantEffortLabel, splitVariantId, type VariantId } from './acp-model-variant-label'
 import {
   acpEffortOption,
   acpInteractionModeValue,
@@ -6,7 +7,7 @@ import {
   acpSelectChoices
 } from './acp-select-choices'
 import { acpContextSizeOption, acpContextSizeChoices } from './acp-context-size-options'
-import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import type { AcpDialect, AcpModelVariantFamilies } from '../acp-dialects/acp-dialect'
 import type {
   ModelInfo,
   SessionConfigOption,
@@ -95,8 +96,12 @@ export function resolveAcpOptionWrite(
     const option = acpSelectByCategory(configOptions, 'model')
     const rawModels = acpListedModels(option, models)
     const rawCurrent = (option?.currentValue ?? models?.currentModelId) || undefined
+    const families = dialect.modelVariantFamilies
     const resolved =
-      dialect.modelVariantFamilies?.resolveModelId(value, undefined, rawModels, rawCurrent) ?? null
+      families?.resolveModelId(value, undefined, rawModels, rawCurrent) ??
+      (families && option && models && !rawModels.some(({ id }) => id === value)
+        ? groupedFamilySelector(families, value, option, models)
+        : null)
     const model = resolved ?? acpChatModel(dialect, value, option)
     return option
       ? { method: 'config', configId: option.id, value: model }
@@ -138,39 +143,8 @@ export function resolveAcpOptionWrite(
   return null
 }
 
-function stripVariantEffortLabel(name: string): string | null {
-  if (!name.endsWith(')')) {
-    return null
-  }
-  const open = name.lastIndexOf('(')
-  if (
-    open <= 0 ||
-    open === name.length - 2 ||
-    name[open - 1] !== ' ' ||
-    name.indexOf(')', open) !== name.length - 1
-  ) {
-    return null
-  }
-  return name.slice(0, open).trimEnd()
-}
-
-type VariantId = { family: string; separator: string; suffix: string }
 type GroupEntry = { info: ModelInfo; isVariant: boolean }
 
-function splitVariantId(modelId: string, colonOnly: boolean): VariantId | null {
-  const colon = modelId.lastIndexOf(':')
-  const at = colonOnly ? colon : Math.max(colon, modelId.lastIndexOf('-'))
-  const suffix = modelId.slice(at + 1)
-  if (at <= 0 || suffix.length === 0 || suffix.includes('/')) {
-    return null
-  }
-  return { family: modelId.slice(0, at), separator: modelId[at], suffix }
-}
-
-/** A grouped selector's variants by level. */
-type GroupedSelectorVariants = ReadonlyMap<string, ModelInfo>
-
-// A variant whose id is the family itself splits into a shorter prefix, so the longest wins.
 function groupVariants(
   entries: readonly GroupEntry[],
   colonOnly: boolean
@@ -257,6 +231,35 @@ export function groupedSelectorVariants(
   return result
 }
 
+function groupedFamilySelector(
+  families: AcpModelVariantFamilies,
+  family: string,
+  option: SelectOption,
+  models: SessionModelState
+): string | null {
+  const efforts = families.efforts(family, acpListedModels(null, models))?.efforts
+  if (!efforts?.length) {
+    return null
+  }
+  const choices = acpSelectChoices(option)
+  const values = new Set(choices.map(({ value }) => value))
+  let match: string | null = null
+  for (const [selector, variants] of groupedSelectorVariants(
+    values,
+    choices,
+    models.availableModels
+  )) {
+    // The next option write applies effort, so the selector has to cover the whole family.
+    if (efforts.every(({ value }) => variants.get(value)?.modelId === `${family}:${value}`)) {
+      if (match !== null) {
+        return null
+      }
+      match = selector
+    }
+  }
+  return match
+}
+
 /** Concrete model id this session runs, resolving a family+effort pair against offered models. */
 export function acpConcreteModelId(
   model: string | undefined,
@@ -312,3 +315,6 @@ export function acpConcreteModelId(
   }
   return model
 }
+
+/** A grouped selector's variants by level. */
+type GroupedSelectorVariants = ReadonlyMap<string, ModelInfo>

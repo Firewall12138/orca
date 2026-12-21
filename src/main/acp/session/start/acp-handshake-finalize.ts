@@ -1,89 +1,85 @@
-import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { AcpHandshakeInput } from './acp-structured-handshake'
 import type { StructuredAgentSessionProviderOpenResult } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
-import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
-import type { AcpStructuredOptions } from '../../options/acp-structured-options'
-import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
-import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
+import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
+import type { acpReopenTakeover } from './acp-session-reopen-failure'
+import type { AcpStructuredChild } from '../children/acp-structured-child'
+import type { applyAcpHandshakePermissionMode } from '../../options/acp-live-permission-mode'
+import { acpStartWarningRows } from './acp-start-warning-rows'
+import { acpTurnsDialectDeps } from './acp-turns-dialect-deps'
+import { notifyAcpAuthObserved } from '../../launch/acp-launch-invocation'
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
-import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
 import { acpNoModelSelected } from '../../turns/acp-model-command'
-import { bindAcpResumeCursor, completeAcpHandshakeLink } from '../../options/acp-resume-cursor-sync'
+import * as cursorSync from '../../options/acp-resume-cursor-sync'
 import {
   acpDeferredPermissionHooks,
   deferAcpPermissionMode
 } from '../../options/acp-deferred-permission-mode'
 import { createAcpReadingControl } from '../acp-session-lane-slot'
-import type { AcpStructuredChild } from '../children/acp-structured-child'
-import { acpStartWarningRows } from './acp-start-warning-rows'
+import { acpKeepsSessionAfterLoss } from '../children/acp-structured-child'
 import { bindAcpSessionCheckpoint } from '../acp-session-checkpoint'
-import type { acpReopenTakeover } from './acp-session-reopen-failure'
 
-export async function finalizeAcpHandshakeChild(input: {
-  acquire: StructuredAgentSessionAcquireInput
-  signal: AbortSignal
-  deps: AcpStructuredSessionAdapterDeps
-  launch: AcpStructuredLaunch
-  connection: AcpStructuredConnection
-  options: AcpStructuredOptions
-  prompts: AcpStructuredPrompts
-  child: AcpStructuredChild
-  liveLane: AcpStructuredLane
+export async function finalizeAcpHandshakeChild({
+  input,
+  started,
+  liveLane,
+  takeover,
+  initialized,
+  childStops,
+  permissionOutcome,
+  agentName,
+  authSnapshot,
+  now,
+  assertStarting
+}: {
+  input: AcpHandshakeInput
   started: Awaited<ReturnType<AcpStructuredConnection['start']>>
-  initialized: Awaited<ReturnType<AcpStructuredConnection['initialize']>>
+  liveLane: AcpStructuredLane
   takeover: Awaited<ReturnType<typeof acpReopenTakeover>> | null
+  initialized: Awaited<ReturnType<AcpStructuredConnection['initialize']>>
   childStops: NonNullable<AcpStructuredChild['childStops']>
-  deferredPermission: Parameters<typeof deferAcpPermissionMode>[1] | undefined
+  permissionOutcome: Awaited<ReturnType<typeof applyAcpHandshakePermissionMode>>
   agentName: string
-  authSnapshot: ReturnType<NonNullable<AcpStructuredLaunch['spec']['captureAuthSnapshot']>>
+  authSnapshot: AcpStructuredLaunch['authSnapshot']
   now: () => number
   assertStarting: () => void
-  setReadingPaused?: (paused: boolean) => void
-  onSettled: AcpStructuredTurnsDeps['settle']
-  onSessionLost: AcpStructuredTurnsDeps['sessionLost']
-  poisoned?: { has: (id: string) => boolean; clear: (id: string) => void }
-  onCancelTimeout?: AcpStructuredTurnsDeps['onCancelTimeout']
 }): Promise<StructuredAgentSessionProviderOpenResult> {
-  const { acquire, deps, launch, connection, options, prompts, child, liveLane, started } = input
+  const { acquire, deps, launch, connection, options, prompts, child, onSettled } = input
   const { spec, resume } = launch
-  const { link, resumeCursor } = await completeAcpHandshakeLink(
-    { acquire, signal: input.signal, deps, launch, connection, options },
-    started,
-    input.takeover
-  )
-  input.assertStarting()
+  const deferredPermission = permissionOutcome.deferred
+  const { link, resumeCursor } = await cursorSync.completeAcpHandshakeLink(input, started, takeover)
+  assertStarting()
+  const reading = liveLane
   child.unbindReadingControl = acquire.events?.bindReadingControl?.(
-    createAcpReadingControl(connection, liveLane, input.setReadingPaused)
+    createAcpReadingControl(connection, reading, input.lanes.setReadingPaused)
   )
   if (connection.exited || connection.closed) {
     throw new Error(connection.stderrTail() || `${spec.command} exited while starting`)
   }
-  const warnings = acpStartWarningRows(launch, input.takeover, input.initialized, started.sessionId)
+  const warnings = acpStartWarningRows(launch, takeover, initialized, started.sessionId)
   if (warnings.length > 0) {
-    liveLane.apply(warnings)
+    reading.apply(warnings)
   }
-  input.assertStarting()
+  assertStarting()
   child.resumed = started.kind !== 'new'
-  child.childStops = input.childStops
+  child.childStops = childStops
   child.lane = liveLane
-  bindAcpResumeCursor(child, deps, resumeCursor)
+  cursorSync.bindAcpResumeCursor(child, deps, resumeCursor)
+  const steering = spec.dialect.sessionSteering
+  const steeringSupported = steering?.supported(initialized) === true
   child.turns = new AcpStructuredTurns({
-    steeringSessionId: spec.dialect.sessionSteering?.(input.initialized)
-      ? started.sessionId
-      : undefined,
+    steering: steeringSupported ? { sessionId: started.sessionId, protocol: steering } : undefined,
     connection,
     withdrawRequests: () => prompts.withdrawAll(),
     withdrawPromptRequests: (clientMessageId) => prompts.withdrawPrompt(clientMessageId),
     lane: liveLane,
-    agentName: input.agentName,
-    dialect: spec.dialect,
-    compactCommand: spec.dialect.compactCommand,
-    now: input.now,
-    settle: input.onSettled,
+    agentName,
+    ...acpTurnsDialectDeps(launch, child, started.sessionId, now),
+    now,
+    settle: onSettled,
     sessionLost: input.onSessionLost,
-    keepSessionAfterLoss: (error) =>
-      !child.resumed && spec.dialect.sessionLossNeedsResume?.(error) === true,
+    keepSessionAfterLoss: (error) => acpKeepsSessionAfterLoss(child, error),
     cancelGraceMs: deps.stopGraceMs,
     onCancelTimeout: input.onCancelTimeout,
     modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error)
@@ -93,13 +89,13 @@ export async function finalizeAcpHandshakeChild(input: {
     dataDirectory: deps.dataDirectory,
     sessionId: started.sessionId
   })
-  if (input.deferredPermission !== undefined) {
-    deferAcpPermissionMode(child, input.deferredPermission, acpDeferredPermissionHooks(child, deps))
+  if (deferredPermission !== undefined) {
+    deferAcpPermissionMode(child, deferredPermission, acpDeferredPermissionHooks(child, deps))
   }
-  if (input.takeover && resume) {
+  if (takeover && resume) {
     input.poisoned?.clear(resume.sessionId)
   }
-  spec.onAuthObserved?.(true, { ...launch, authSnapshot: input.authSnapshot })
+  notifyAcpAuthObserved(spec, true, launch, authSnapshot)
   return {
     ...(link.origin === 'resumed' &&
     resume?.forkedFromKey &&
@@ -110,6 +106,11 @@ export async function finalizeAcpHandshakeChild(input: {
         }
       : { link }),
     reportedOptions: options.observedCurrent(child.permissionModes),
-    catalogListing: options.startListing()
+    ...((spec.dialect.steerCommand && options.hasSteerCommand) ||
+    (steering?.live && steeringSupported)
+      ? { steering: 'inject' as const }
+      : {}),
+    catalogListing: options.startListing(),
+    ...(permissionOutcome.fellBackFromAuto ? { permissionFallback: 'ask' as const } : {})
   }
 }

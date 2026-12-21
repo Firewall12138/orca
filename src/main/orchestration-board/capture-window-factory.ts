@@ -1,3 +1,4 @@
+import { registerAppWindow } from '../window/app-window-registry'
 import { app, BrowserWindow, powerMonitor, screen } from 'electron'
 import {
   clearOutsideCaptureUIRendererWebContentsId,
@@ -93,6 +94,7 @@ export function createCaptureBrowserWindow(options: {
     }
   })
   applyMacDesktopFloatPolicy(win)
+  registerAppWindow(win, { kind: 'capture', restore: 'none' })
   const captureWebContentsId = win.webContents.id
   setOutsideCaptureUIRendererWebContentsId(captureWebContentsId)
   setOutsideCaptureClipboardWebContentsId(captureWebContentsId)

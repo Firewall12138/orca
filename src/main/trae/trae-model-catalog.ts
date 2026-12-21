@@ -106,7 +106,9 @@ export function parseTraeModelListing(stdout: string): AgentSessionModelOption[]
                 ],
                 defaultContextSize: 'standard'
               }
-            : {})
+            : traeMeta?.supportsMaxMode === false
+              ? { contextSizes: [] }
+              : {})
         }
       ]
     })

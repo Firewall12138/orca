@@ -47,7 +47,8 @@ async function downloadFeishuImages(
       const { bytes, contentType } = await client.downloadMessageResource({
         messageId,
         fileKey: imageKey,
-        type: 'image'
+        type: 'image',
+        maxBytes: 8 * 1024 * 1024
       })
       if (bytes.byteLength === 0 || bytes.byteLength > 8 * 1024 * 1024) {
         continue

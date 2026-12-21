@@ -24,6 +24,7 @@ export const NATIVE_CHAT_SESSION_OPTION_COPY = {
   max: 'Max',
   ultra: 'Ultra',
   ultracode: 'Ultracode',
+  persistent: 'Persistent',
   minimalShort: 'Min',
   mediumShort: 'Med',
   xhighShort: 'XHigh',
@@ -126,6 +127,10 @@ export function nativeChatSessionChoiceLabel(
   }
   if (optionId === 'contextSize') {
     return choice.label
+  }
+  // Only an effort level is Persistent; a model may use the same value with its own name.
+  if (optionId === 'effort' && choice.value === 'persistent') {
+    return say('persistent')
   }
   const id = levelId(LEVEL_IDS, choice.value)
   return id ? say(id) : choice.label

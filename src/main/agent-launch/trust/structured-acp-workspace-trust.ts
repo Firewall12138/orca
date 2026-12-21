@@ -1,3 +1,6 @@
+import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { StructuredChatWorkspaceTrust } from './agent-workspace-trust-spawn'
+import { shouldPreTrustAgentWorkspace } from '../../../shared/agent-launch/permissions/agent-workspace-trust-decision'
 import { homedir } from 'node:os'
 import { isAbsolute } from 'node:path'
 import type { AcpStructuredLaunch } from '../../acp/launch/acp-structured-launch-resolution'
@@ -55,4 +58,26 @@ export async function prepareStructuredAcpWorkspaceTrust(
     )
   }
   assertCurrent()
+}
+
+export function createStructuredAcpWorkspaceTrust(
+  readLocation: (sessionId: string) => AgentSessionRecord['location'],
+  trust: StructuredChatWorkspaceTrust | undefined,
+  shouldPreTrust?: (location: AgentSessionRecord['location']) => boolean
+): (launch: AcpStructuredLaunch, assertCurrent: () => void) => Promise<void> {
+  return async (launch, assertCurrent) => {
+    if (!launch.sessionId || (!shouldPreTrust && !trust)) {
+      return
+    }
+    const location = readLocation(launch.sessionId)
+    const allowed =
+      shouldPreTrust?.(location) ??
+      shouldPreTrustAgentWorkspace(
+        trust?.workspaceTrustSettings()?.agentWorkspaceTrustEnabled,
+        trust?.workspaceTrustRepoDecision(location)
+      )
+    if (allowed) {
+      await prepareStructuredAcpWorkspaceTrust(launch, assertCurrent)
+    }
+  }
 }

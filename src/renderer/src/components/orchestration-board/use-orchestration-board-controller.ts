@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useBots } from '@/lib/bot-catalog'
-import { useBotListedWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
+import { useBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import { useLiveDashboardSnapshot } from '@/components/dashboard/snapshot/useLiveDashboardSnapshot'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { createInitialOrchestrationBoardState } from '../../../../shared/orchestration-board/orchestration-board-defaults'
@@ -63,7 +63,7 @@ import { createBoardActionContext } from './orchestration-board-commits'
 export function useOrchestrationBoardController(options?: { onMinimizeBoard?: () => void }) {
   const snapshot = useLiveDashboardSnapshot()
   const bots = useBots(true)
-  const botListedIdentities = useBotListedWorktreeIdentities()
+  const botListedIdentities = useBotHiddenWorktreeIdentities()
   const [state, setState] = useState<OrchestrationBoardState>(() =>
     createInitialOrchestrationBoardState()
   )

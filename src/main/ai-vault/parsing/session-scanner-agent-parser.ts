@@ -87,7 +87,6 @@ export async function parseAgentSessionFile(
     return parseOrcaJournalSession({
       ...orcaJournal,
       platform,
-      messages,
       signal,
       folderWorkspacePathsById: candidate.folderWorkspacePathsById
     })
@@ -179,7 +178,7 @@ export async function parseAgentSessionFile(
     case 'kimi':
       return parseKimiSessionFile(candidate.file, platform, messages, signal)
     case 'muse':
-      return parseMuseSessionFile(candidate.file, platform, messages, signal)
+      return parseMuseSessionFile(candidate.file, platform, messages, signal, onSkippedRecords)
     case 'jcode':
       return parseJcodeSessionFile(candidate.file, platform, messages, signal)
     case 'kiro':

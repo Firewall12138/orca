@@ -139,7 +139,7 @@ export function BotPictureButton({
         <div
           className={cn(
             BOT_PICTURE_DROP_OUTLINE,
-            'scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-4'
+            'scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pt-4 pb-3'
           )}
         >
           <BotPicturePicker
@@ -156,6 +156,7 @@ export function BotPictureButton({
             generate={face}
             onIntakeStart={picture.beginIntake}
             onCropOpenChange={setCropping}
+            onDone={() => setOpen(false)}
             onOpenSignIn={(openSettings) => {
               setOpen(false)
               openSettings()

@@ -1,4 +1,5 @@
 export type AcpSharedServerRetireScope =
+  | 'auth'
   | 'direct'
   | 'all'
   | { accountKey: string }
@@ -10,6 +11,9 @@ export function matchesSharedServerRetireIdentity(
   hasLoginRevision: boolean,
   scope: AcpSharedServerRetireScope
 ): boolean {
+  if (scope === 'auth') {
+    return true
+  }
   if (scope === 'direct') {
     return hasLoginRevision
   }

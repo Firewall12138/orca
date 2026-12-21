@@ -9,6 +9,7 @@ type TokenColorRule = {
 // Why: the markdown grammar namespaces its tokens so its rules never recolor another language's.
 export const MARKDOWN_TOKEN_PREFIX = 'md.'
 export const GO_TOKEN_PREFIX = 'go.'
+export const PIERRE_TOKEN_PREFIX = MARKDOWN_TOKEN_PREFIX
 
 // Markdown scopes Dark+ / Light+ leave to the scope they sit in, so themes can style them; each
 // falls back to that scope's style (`# Title` text is `entity.name.section` in `markup.heading`).
@@ -183,7 +184,7 @@ export function scopeTokenRules(
   )
 }
 
-/** Rules for the markdown grammar's `md.`-prefixed tokens. */
+/** Rules for Pierre's namespaced TextMate scopes. */
 export function markdownTokenRules(
   tokenColors: readonly TokenColorRule[],
   color: (value: string) => string | null,
@@ -193,7 +194,7 @@ export function markdownTokenRules(
     ...prefixedTokenRules(scopeRules, MARKDOWN_TOKEN_PREFIX),
     ...Object.entries(MARKDOWN_NESTED_SCOPES).flatMap(([scope, parents]) =>
       rule(
-        `${MARKDOWN_TOKEN_PREFIX}${scope}`,
+        `${PIERRE_TOKEN_PREFIX}${scope}`,
         [scope, ...parents],
         [...tokenColors, ...nestedSelectorRules(tokenColors, scope, parents)],
         color

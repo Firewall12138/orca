@@ -46,8 +46,8 @@ export function sendResolvedWindowShortcutAction(
     case 'toggleOrchestrationInbox':
       mainWindow.webContents.send('orchestrationBoard:toggleInbox')
       return
-    case 'openQuickOpen':
-      mainWindow.webContents.send('ui:openQuickOpen')
+    case 'toggleQuickOpen':
+      mainWindow.webContents.send('ui:toggleQuickOpen')
       return
     case 'toggleQuickCommandsMenu':
       mainWindow.webContents.send('ui:toggleQuickCommandsMenu')

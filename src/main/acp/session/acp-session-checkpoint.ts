@@ -42,9 +42,10 @@ export async function openAcpWithCheckpoint(
   connection: AcpStructuredConnection,
   params: Parameters<AcpStructuredConnection['start']>[0],
   received: Parameters<AcpStructuredConnection['start']>[1],
-  context: { launch: AcpStructuredLaunch; dataDirectory: string }
+  context: { launch: AcpStructuredLaunch; dataDirectory: string },
+  start: AcpStructuredConnection['start'] = (params, received) => connection.start(params, received)
 ) {
-  const opened = await connection.start(params, received)
+  const opened = await start(params, received)
   const validate = context.launch.spec.validateResumeCheckpoint
   if (
     opened.kind === 'resume' &&
@@ -54,7 +55,7 @@ export async function openAcpWithCheckpoint(
       sessionId: opened.sessionId
     }))
   ) {
-    return connection.start({ ...params, resumePreference: 'load' }, received)
+    return start({ ...params, resumePreference: 'load' }, received)
   }
   return opened
 }

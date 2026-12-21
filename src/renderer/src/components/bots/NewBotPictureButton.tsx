@@ -147,11 +147,11 @@ export function NewBotPictureButton({
             }}
           >
             {/* The whole popover takes a dropped picture, so all of it is outlined while one is dragged. */}
-            {/* 16 px to what shows: the carousel adds 4 px above the picture, the action row 6 px below its text. */}
+            {/* 16 px above what shows (the carousel adds 4 px over the picture); 12 px under the action row. */}
             <div
               className={cn(
                 BOT_PICTURE_DROP_OUTLINE,
-                'scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pt-3 pb-2.5'
+                'scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-3'
               )}
             >
               <BotPicturePicker
@@ -167,6 +167,7 @@ export function NewBotPictureButton({
                 intake={intake}
                 generate={generate}
                 onCropOpenChange={setCropping}
+                onDone={() => setOpen(false)}
                 onOpenSignIn={(openSettings) => {
                   setOpen(false)
                   if (onLeaveForSettings) {

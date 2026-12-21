@@ -9,6 +9,23 @@ function configArgument(key: string, value: string): string[] {
   return ['-c', `${key}=${JSON.stringify(value)}`]
 }
 
+function withoutBackendVariant(args: readonly string[]): string[] {
+  const result: string[] = []
+  const assignment = /^model_backend_variant\s*=/
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index]
+    if ((arg === '-c' || arg === '--config') && assignment.test(args[index + 1] ?? '')) {
+      index += 1
+    } else if (
+      !/^--config=model_backend_variant\s*=/.test(arg) &&
+      !/^-cmodel_backend_variant\s*=/.test(arg)
+    ) {
+      result.push(arg)
+    }
+  }
+  return result
+}
+
 export const prepareTraeSessionLaunch: NonNullable<AcpLaunchSpec['prepareLaunch']> = async ({
   launch,
   dataDirectory,
@@ -29,15 +46,29 @@ export const prepareTraeSessionLaunch: NonNullable<AcpLaunchSpec['prepareLaunch'
   )
   assertCurrent()
   const models = readTraeHarnessModels(listing)
-  const args = [...launch.args]
+  let args = [...launch.args]
   if (model) {
     const original = selectedTraeHarnessModel(models, model)
     const variants = original.model.business_metadata?.variants
-    const selector = contextSize === 'max' ? variants?.max_key : variants?.standard_key
-    if (contextSize === 'max' && !selector) {
+    const unsupportedMax = variants?.max_key === null
+    const selector = unsupportedMax
+      ? (variants?.standard_key ?? original.model.config_name ?? original.model.slug)
+      : contextSize === 'max'
+        ? variants?.max_key
+        : variants?.standard_key
+    if (contextSize === 'max' && !selector && !unsupportedMax) {
       throw new Error(`TRAE did not report a Max context selector for ${model}`)
     }
-    const selected = contextSize && selector ? selectedTraeHarnessModel(models, selector) : original
+    if (unsupportedMax) {
+      args = [
+        ...withoutBackendVariant(args),
+        ...configArgument('model_backend_variant', 'standard')
+      ]
+    }
+    const selected =
+      selector && (unsupportedMax || contextSize)
+        ? selectedTraeHarnessModel(models, selector)
+        : original
     resumeModel = selected.selector
     const provider = selected.model.model_provider_id
     if (!provider) {

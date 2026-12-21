@@ -1,6 +1,26 @@
 import type { AgentSessionModelOption } from './agent-session-model-option'
 import type { CatalogOption } from '../catalog-providers/agent-session-option-catalog-types'
 
+export function normalizeModelContextSize(
+  options: Readonly<Record<string, string>>,
+  models: readonly AgentSessionModelOption[] | undefined
+): Readonly<Record<string, string>> {
+  const model = models?.find((row) => row.id === options.model)
+  const choices = model?.contextSizes
+  if (
+    options.contextSize === undefined ||
+    choices === undefined ||
+    choices.some((choice) => choice.value === options.contextSize)
+  ) {
+    return options
+  }
+  const { contextSize: _contextSize, ...rest } = options
+  const defaultValue = model?.defaultContextSize
+  return defaultValue && choices.some((choice) => choice.value === defaultValue)
+    ? { ...rest, contextSize: defaultValue }
+    : rest
+}
+
 export function modelContextSizeOption(model: AgentSessionModelOption): CatalogOption | null {
   const choices = model.contextSizes
   if (!choices?.length) {

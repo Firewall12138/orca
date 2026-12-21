@@ -46,7 +46,10 @@ export function selectedTraeHarnessModel(models: TraeHarnessModel[], selection: 
       }
       const selected = selection.toLowerCase()
       const id = alias.toLowerCase()
-      return selected === id || selected.startsWith(`${id}/`) || selected === `${id}__max`
+      return selected === id ||
+        selected.startsWith(`${id}/`) ||
+        selected === `${id}__max` ||
+        selected.startsWith(`${id}__max/`)
         ? [{ model, alias, rank: alias.length }]
         : []
     })
@@ -65,6 +68,7 @@ export function selectedTraeHarnessModel(models: TraeHarnessModel[], selection: 
     matched.alias.toLowerCase() === variants?.max_key?.toLowerCase() ||
     selection.toLowerCase() === variants?.max_key?.toLowerCase() ||
     suffix === '__max' ||
+    suffix.startsWith('__max/') ||
     (Boolean(variants?.max_key) && suffix.split('/').includes('max'))
   const levels = matched.model.supported_reasoning_levels?.map((row) => row.effort) ?? []
   return {

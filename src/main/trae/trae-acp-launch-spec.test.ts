@@ -74,6 +74,17 @@ describe('buildTraeAcpLaunchArgs', () => {
 })
 
 describe('parseTraeModelListing', () => {
+  it('distinguishes unsupported Max from missing capability metadata', () => {
+    const models = parseTraeModelListing(
+      JSON.stringify([
+        { name: 'llmbox/gemini-4-neon', _meta: { trae: { supportsMaxMode: false } } },
+        { name: 'unknown' }
+      ])
+    )
+    expect(models[0].contextSizes).toEqual([])
+    expect(models[1].contextSizes).toBeUndefined()
+  })
+
   it('extracts supportsMaxMode context sizes and reasoning efforts', () => {
     const models = parseTraeModelListing(
       JSON.stringify([

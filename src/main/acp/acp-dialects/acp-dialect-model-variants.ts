@@ -3,6 +3,8 @@ import type { ModelInfo } from '../generated/acp-protocol.generated'
 
 export type AcpAdvertisedEfforts = {
   efforts: AgentSessionOptionChoice[]
+  chatEfforts?: AgentSessionOptionChoice[]
+  effortsKnown?: false
   defaultEffort?: string
   declaredDefaultEffort?: string | null
   levelVariants?: true

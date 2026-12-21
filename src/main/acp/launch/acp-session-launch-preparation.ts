@@ -2,6 +2,7 @@ import type { StructuredAgentSessionAcquireInput } from '../../native-chat/agent
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import { agentSessionProviderHandleKey } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { restartPreparationGuard } from '../session/start/acp-restart-account'
 import { prepareAcpLaunch, preparationFailureFor } from './acp-structured-launch-preparation'
 
 export async function prepareAcpStructuredLaunch(
@@ -11,7 +12,7 @@ export async function prepareAcpStructuredLaunch(
   >,
   acquire: Pick<
     StructuredAgentSessionAcquireInput,
-    'identity' | 'spawnToken' | 'permissionMode' | 'signal'
+    'identity' | 'spawnToken' | 'permissionMode' | 'signal' | 'restartAccountCurrent'
   >,
 
   closedBeforeSpawn: () => void
@@ -22,7 +23,11 @@ export async function prepareAcpStructuredLaunch(
       spawnToken: acquire.spawnToken,
       ...(acquire.permissionMode ? { permissionMode: acquire.permissionMode } : {})
     })
-  let launch = await prepareAcpLaunch(resolveLaunch, closedBeforeSpawn)
+  let launch = await prepareAcpLaunch(
+    resolveLaunch,
+    closedBeforeSpawn,
+    restartPreparationGuard(acquire)
+  )
   try {
     if (launch.kept !== 'only' && deps.prepareWorkspaceTrust) {
       await deps.prepareWorkspaceTrust(launch, closedBeforeSpawn)

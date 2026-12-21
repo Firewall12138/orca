@@ -34,7 +34,7 @@ export type WindowShortcutAction =
   | { type: 'toggleOrchestrationInbox' }
   | { type: 'toggleLeftSidebar' }
   | { type: 'toggleRightSidebar' }
-  | { type: 'openQuickOpen' }
+  | { type: 'toggleQuickOpen' }
   | { type: 'toggleQuickCommandsMenu' }
   | { type: 'openNewWorkspace' }
   | { type: 'openWorkspaceBoard' }
@@ -216,7 +216,7 @@ export function resolveWindowShortcutAction(
   }
 
   if (keybindingMatchesAction('worktree.quickOpen', input, platform, keybindings, options)) {
-    return { type: 'openQuickOpen' }
+    return { type: 'toggleQuickOpen' }
   }
 
   // Route workspace-create through main so contentEditable/browser guests cannot bypass it. Keep Shift for the former Create-from chord.
@@ -299,7 +299,7 @@ export function getWindowShortcutActionId(action: WindowShortcutAction): Keybind
       return 'sidebar.left.toggle'
     case 'toggleRightSidebar':
       return 'sidebar.right.toggle'
-    case 'openQuickOpen':
+    case 'toggleQuickOpen':
       return 'worktree.quickOpen'
     case 'toggleQuickCommandsMenu':
       return 'tab.openQuickCommandsMenu'

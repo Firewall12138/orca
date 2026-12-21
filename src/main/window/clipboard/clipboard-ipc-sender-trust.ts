@@ -1,26 +1,14 @@
-import type { IpcMainInvokeEvent, WebContents } from 'electron'
-import { isTrustedMainRendererSender } from '../../ipc/renderer-requests/main-renderer-sender-trust'
-import { isDashboardPopoutRenderer } from '../dashboard-popout-window'
-
-let trustedClipboardRendererWebContentsId: number | null = null
-let outsideCaptureClipboardWebContentsId: number | null = null
-
-export function setTrustedClipboardRendererWebContentsId(webContentsId: number | null): void {
-  trustedClipboardRendererWebContentsId = webContentsId
-}
-
-export function setOutsideCaptureClipboardWebContentsId(webContentsId: number | null): void {
-  outsideCaptureClipboardWebContentsId = webContentsId
-}
-
-export function clearOutsideCaptureClipboardWebContentsId(webContentsId: number): void {
-  if (outsideCaptureClipboardWebContentsId === webContentsId) {
-    outsideCaptureClipboardWebContentsId = null
-  }
-}
+import { isOutsideCaptureRenderer } from '../../orchestration-board/capture-renderer-trust'
+export {
+  setOutsideCaptureRendererId as setOutsideCaptureClipboardWebContentsId,
+  clearOutsideCaptureRendererId as clearOutsideCaptureClipboardWebContentsId
+} from '../../orchestration-board/capture-renderer-trust'
+import type { IpcMainInvokeEvent } from 'electron'
+import { isFullTrustRendererSender } from '../../ipc/renderer-requests/main-renderer-sender-trust'
+import { senderIs } from '../app-window-registry'
 
 export function isTrustedClipboardSender(event: IpcMainInvokeEvent): boolean {
-  return isTrustedClipboardRenderer(event.sender)
+  return isFullTrustRendererSender(event.sender)
 }
 
 export function assertTrustedClipboardSender(event: IpcMainInvokeEvent): void {
@@ -30,20 +18,12 @@ export function assertTrustedClipboardSender(event: IpcMainInvokeEvent): void {
 }
 
 export function assertTrustedClipboardTextSender(event: IpcMainInvokeEvent): void {
-  // Dashboard popouts and the floating capture panel need text clipboard authority only.
+  // Dashboard popouts need text clipboard authority only; never extend it to images, files or remote operations.
   if (
-    !isTrustedClipboardRenderer(event.sender) &&
-    !isDashboardPopoutRenderer(event.sender) &&
-    !isOutsideCaptureClipboardRenderer(event.sender)
+    !isTrustedClipboardSender(event) &&
+    !senderIs(event.sender, 'dashboard') &&
+    !isOutsideCaptureRenderer(event.sender)
   ) {
     throw new Error('Unauthorized clipboard IPC sender')
   }
-}
-
-function isTrustedClipboardRenderer(sender: WebContents): boolean {
-  return isTrustedMainRendererSender(sender, trustedClipboardRendererWebContentsId)
-}
-
-function isOutsideCaptureClipboardRenderer(sender: WebContents): boolean {
-  return isTrustedMainRendererSender(sender, outsideCaptureClipboardWebContentsId)
 }

@@ -37,6 +37,7 @@ export function findStructuredAgentSessionTab(
 export function activateStructuredAgentSessionTab(args: {
   worktreeId: string
   tabId: string
+  sessionId?: string
   target?: RuntimeClientTarget
   /** Rim-flash the chat's pane, as locating a terminal pane flashes it. */
   flashPane?: boolean
@@ -45,6 +46,7 @@ export function activateStructuredAgentSessionTab(args: {
   const tab = (state.unifiedTabsByWorktree[args.worktreeId] ?? []).find(
     (candidate) =>
       candidate.id === args.tabId &&
+      (!args.sessionId || candidate.entityId === args.sessionId) &&
       candidate.contentType === 'agent-session' &&
       (!args.target ||
         structuredAgentSessionOwnerForTab(state, candidate) ===
